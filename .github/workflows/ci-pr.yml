@@ -456,21 +456,9 @@ jobs:
       - name: Pass 2 (Enforcement) — Fail-closed image CVE & CICD-008 exception evaluation
         run: |
           set -euo pipefail
-          # Enforce full OS + Node runtime layers on mybooking-bff:e2e
+          # Enforce full OS + runtime library layers on both container images (P4-W0-T04)
           python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-bff-full.json
-          # Enforce container OS packages on mybooking-backend:e2e (Java manifest SCA is governed by sca-dependency-scan;
-          # full fat-JAR visibility remains archived in Pass 1 report above for Spring Boot 4 major-upgrade tracking)
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock:ro \
-            -v /tmp:/out \
-            aquasec/trivy:0.58.2 \
-            image --pkg-types os --scanners vuln \
-            --severity CRITICAL,HIGH,MEDIUM \
-            --format json \
-            --output /out/trivy-image-backend-os.json \
-            --exit-code 0 \
-            mybooking-backend:e2e
-          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-os.json
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-full.json
 
       - name: Set up Node.js 20 for Playwright E2E
         uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
