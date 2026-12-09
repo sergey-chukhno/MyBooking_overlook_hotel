@@ -66,17 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-bff-full.json
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock:ro \
-            -v /tmp:/out \
-            aquasec/trivy:0.58.2 \
-            image --pkg-types os --scanners vuln \
-            --severity CRITICAL,HIGH,MEDIUM \
-            --format json \
-            --output /out/trivy-image-backend-os.json \
-            --exit-code 0 \
-            mybooking-backend:e2e
-          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-os.json
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-full.json
 
       - name: Set up Node.js 20 for Playwright E2E
         uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
