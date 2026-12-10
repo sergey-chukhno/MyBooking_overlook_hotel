@@ -56,13 +56,13 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 04: Modular Monolith, PostgreSQL Schema Isolation, Platform Modernization & Enterprise Hospitality Suite
 * **Objective**: Modernize the platform baseline (Java 25 LTS [fallback 21 LTS], Spring Boot 4 / Spring Framework 7, React 19 / Next.js 16), isolate the monolithic PostgreSQL database into **7 logical schemas** (`auth`, `work`, `room`, `booking`, `event`, `loyalty`, `feedback`) via Flyway migrations starting at **`V13__*`**, activate multi-property tenancy (`property`, `employee_property_assignment`), wire granular hospitality RBAC + Keycloak MFA/Passkeys + structured JSON logging end-to-end, execute a full Next.js frontend correctness/security audit with a formal Dual-Mode Enterprise Design System + Mobile-First PWA, and deliver the complete 7-domain enterprise hospitality feature suite (`room`, `booking`, `event`, `work`, `feedback`, `loyalty`, `analytics`) with paired frontend UI visibility.
-* **Scope**: 6 Waves (`docs/roadmap/phase-4-master-plan.md`): Wave 0 Platform Modernization (`P4-W0-*`), Wave 1 PostgreSQL 7-Schema Isolation & ArchUnit Ports (`V13`–`V14`), Wave 2 Multi-Property Tenancy + Granular Hospitality RBAC + Keycloak MFA/Passkeys + Structured JSON Logging (`V15`), Wave 3 Frontend Audit + Dual-Mode Design System + Mobile-First PWA, Wave 4 7-Domain Enterprise Hospitality Features (`V16+`, feature-by-feature spec + paired UI), Wave 5 Merise Docs (`modelisation/` MCD/MLD/MPD), full PG 16.6 + 5-Net E2E Gate & Phase 4 Sign-Off.
+* **Scope**: 6 Waves (`docs/roadmap/phase-4-master-plan.md`): Wave 0 Platform Modernization (`P4-W0-*`), Wave 1 PostgreSQL 7-Schema Isolation & ArchUnit Ports (`V13`–`V14`), Wave 2 Multi-Property Tenancy + Granular Hospitality RBAC + Keycloak MFA/Passkeys + Structured JSON Logging (`V15`), Wave 3 Frontend Audit + BFF API Composition + Dual-Mode Design System + Mobile-First PWA, Wave 4 7-Domain Enterprise Hospitality Features + Tamper-Evident SHA-256 Hash-Chained Security Audit Trail (`/admin/audit` Auditor Dashboard) + Role-Based PII Field-Level Masking + Idempotency Keys + Active Session Revocation UI + Lightweight Read-Through Reference Cache (`V16+`, isolated from `bff-redis`), Wave 5 Merise Docs (`modelisation/` MCD/MLD/MPD), full PG 16.6 + 5-Net E2E Gate & Phase 4 Sign-Off.
 * **Deliverables**: Java 25/21 + Spring Boot 4 + React 19 baseline (`0`-CVE full Trivy backend image), 7 isolated PostgreSQL schemas with ArchUnit boundary enforcement, multi-property & granular RBAC + MFA/Passkeys end-to-end, formal Dual-Mode Design System + Mobile-First Client PWA, full 7-domain enterprise hospitality suite, ADR-0005, ADR-0017.
 * **Dependencies**: Milestone IdP (`SIGNOFF-IDP-001` — Gate 5 Approved).
 
 ### PHASE 04.5 (Pulled Forward): Rust + Tauri v2 Staff/Admin Desktop Workstation
 * **Objective**: Decouple Staff & Admin operations from the client web portal into a native Rust + Tauri v2 Desktop Workstation immediately after Phase 4 locks the hospitality APIs and shared Dual-Mode Design System (reusing 100% of Phase 4 React Design System components via Tauri v2 WebView and Keycloak native PKCE).
-* **Scope**: Tauri v2 desktop shell (macOS/Windows/Linux), role-adaptive staff workspaces (Front Desk, Housekeeping, Maintenance, Events/BEO, Revenue/Management), native OIDC PKCE login, desktop packaging. *(Hardware keycard encoder & encrypted offline SQLite cache remain in Phase 14.)*
+* **Scope**: Tauri v2 desktop shell (macOS/Windows/Linux), role-adaptive staff workspaces (Front Desk, Housekeeping, Maintenance, Events/BEO, Revenue/Management, Auditor), native OIDC PKCE login + Step-Up MFA (`acr_values` / `max_age` fresh auth for high-risk actions), desktop packaging. *(Hardware keycard encoder & encrypted offline SQLite cache remain in Phase 14.)*
 * **Deliverables**: Standalone Staff/Admin desktop workstation application, ADR-0004 desktop addendum.
 * **Dependencies**: Phase 04.
 
@@ -80,13 +80,13 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 07: Go Availability Search & Edge API Gateway
 * **Objective**: Implement high-concurrency room search in Go backed by Redis bitset indexes and deploy the Go Edge API Gateway.
-* **Scope**: Microservice #1 (`edge-api-gateway`), Microservice #10 (`availability-search`), Redis cache syncer.
+* **Scope**: Microservice #1 (`edge-api-gateway` with per-IP/user token-bucket rate limiting, bot/abuse protection & edge API composition), Microservice #10 (`availability-search` CQRS read side), Redis bitset cache syncer (fed by Phase 5 Outbox).
 * **Deliverables**: Gateway rate-limiter, 5,000 req/sec search throughput, ADR-0008.
 * **Dependencies**: Phase 06.
 
 ### PHASE 08: Identity Domain Service Extraction & SPIFFE/SPIRE Workload Identity
 * **Objective**: Extract `identity-service` as an autonomous domain service managing user profiles, hotel assignments, and authorization attributes, deploying SPIFFE/SPIRE service identities for inter-service mTLS.
-* **Scope**: Microservice #2 (`identity-service`), profile management, tenant authorization attribute resolver, SPIFFE/SPIRE mTLS configuration.
+* **Scope**: Microservice #2 (`identity-service`), profile management, tenant authorization attribute resolver, Step-Up MFA enforcement & centralized session revocation, HashiCorp Vault dynamic DB credentials, SPIFFE/SPIRE mTLS configuration.
 * **Deliverables**: Autonomous identity domain service, SPIFFE workload attestation, inter-service mTLS contracts.
 * **Dependencies**: Phase 07.
 
@@ -128,6 +128,6 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 * **Objective**: Deploy full 13-microservice topology to Kubernetes using Helm charts, SPIFFE/SPIRE mTLS, and end-to-end DevSecOps pipelines.
-* **Scope**: Helm charts, Kyverno policies, OpenTelemetry Prometheus/Grafana dashboards, k6 distributed load testing.
+* **Scope**: Helm charts, Kyverno admission policies, Cosign image signing & SLSA provenance (`CICD-014`), OpenTelemetry + Grafana Loki/OpenSearch/Prometheus SIEM dashboards (ingesting Wave 2 structured JSON logs), k6 distributed load testing.
 * **Deliverables**: Production Kubernetes cluster deployment, automated CI/CD pipeline, ADR-0013.
 * **Dependencies**: Phase 14.
