@@ -23,7 +23,7 @@ public class EmployeeTask implements PublicIdentifiable {
     private UUID publicId;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "employee_user_id", nullable = false)
+    @JoinColumn(name = "employee_user_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "Employee is required")
     private User employee;
     

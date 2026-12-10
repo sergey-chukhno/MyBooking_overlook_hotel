@@ -25,7 +25,7 @@ public class LoyaltyAccount implements PublicIdentifiable {
     private UUID publicId;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    @JoinColumn(name = "user_id", nullable = false, unique = true, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "User is required")
     private User user;
 

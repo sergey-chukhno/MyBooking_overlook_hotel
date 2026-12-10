@@ -31,12 +31,12 @@ public class EventBooking implements PublicIdentifiable {
     private Event event;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "client_user_id", nullable = false)
+    @JoinColumn(name = "client_user_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "Client is required")
     private User client;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reservation_id")
+    @JoinColumn(name = "reservation_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Reservation reservation;
     
     @NotNull(message = "Event date and time is required")
