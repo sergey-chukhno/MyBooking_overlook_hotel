@@ -6,11 +6,11 @@ import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.room.domain.Room;
 import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomType;
-import com.MyBooking.room.repository.RoomRepository;
+import com.MyBooking.common.port.RoomInventoryPort;
 import com.MyBooking.room.service.RoomService;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.loyalty.service.LoyaltyService;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
@@ -43,10 +43,10 @@ class ReservationServiceTest {
     private ReservationRepository reservationRepository;
     
     @Mock
-    private RoomRepository roomRepository;
+    private RoomInventoryPort roomInventoryPort;
     
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
     
     @Mock
     private RoomService roomService;
@@ -105,8 +105,8 @@ class ReservationServiceTest {
     @Test
     void createReservation_WithValidData_ShouldCreateReservation() {
         // Given
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(reservationRepository.countConflictingReservations(1L, testCheckIn, testCheckOut))
             .thenReturn(0L);
         when(reservationRepository.save(any(Reservation.class))).thenReturn(testReservation);
@@ -123,8 +123,8 @@ class ReservationServiceTest {
         assertThat(result.getClient()).isEqualTo(testUser);
         assertThat(result.getRoom()).isEqualTo(testRoom);
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort).findById(1L);
         verify(reservationRepository).countConflictingReservations(1L, testCheckIn, testCheckOut);
         verify(reservationRepository).save(any(Reservation.class));
         verify(roomService, never()).updateRoomStatusAutomatically(anyLong(), any(), anyString());
@@ -134,16 +134,16 @@ class ReservationServiceTest {
     void createReservation_WhenRoomIsOutOfService_ShouldThrowBusinessRuleException() {
         // Given
         testRoom.setStatus(RoomStatus.OUT_OF_SERVICE);
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         
         // When & Then
         assertThatThrownBy(() -> reservationService.createReservation(1L, 1L, testCheckIn, testCheckOut, 2, "USD"))
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("is currently out of service and cannot be reserved");
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort).findById(1L);
         verify(reservationRepository, never()).save(any());
         verify(roomService, never()).updateRoomStatusAutomatically(anyLong(), any(), anyString());
     }
@@ -151,31 +151,31 @@ class ReservationServiceTest {
     @Test
     void createReservation_WithRoomNotFound_ShouldThrowNotFoundException() {
         // Given
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.empty());
         
         // When & Then
         assertThatThrownBy(() -> reservationService.createReservation(1L, 1L, testCheckIn, testCheckOut, 2, "USD"))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("Room not found with ID: 1");
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository, never()).findById(any());
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
     @Test
     void createReservation_WithUserNotFound_ShouldThrowNotFoundException() {
         // Given
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.empty());
         
         // When & Then
         assertThatThrownBy(() -> reservationService.createReservation(1L, 1L, testCheckIn, testCheckOut, 2, "USD"))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("Client not found with ID: 1");
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort).findById(1L);
         verify(reservationRepository, never()).save(any());
     }
 
@@ -189,7 +189,7 @@ class ReservationServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Check-in date cannot be in the past");
         
-        verify(roomRepository, never()).findById(any());
+        verify(roomInventoryPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
@@ -204,7 +204,7 @@ class ReservationServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Check-out date must be after check-in date");
         
-        verify(roomRepository, never()).findById(any());
+        verify(roomInventoryPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
@@ -219,7 +219,7 @@ class ReservationServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Maximum stay is 30 days");
         
-        verify(roomRepository, never()).findById(any());
+        verify(roomInventoryPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
@@ -231,31 +231,31 @@ class ReservationServiceTest {
             .hasMessageContaining("Number of guests must be between 1 and 10");
         
         // Validation happens before repository calls
-        verify(roomRepository, never()).findById(any());
+        verify(roomInventoryPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
     @Test
     void createReservation_WithRoomCapacityExceeded_ShouldThrowBusinessRuleException() {
         // Given
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom)); // Room capacity is 2
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom)); // Room capacity is 2
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         
         // When & Then
         assertThatThrownBy(() -> reservationService.createReservation(1L, 1L, testCheckIn, testCheckOut, 3, "USD"))
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Number of guests (3) exceeds room capacity (2)");
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort).findById(1L);
         verify(reservationRepository, never()).save(any());
     }
 
     @Test
     void createReservation_WithRoomNotAvailable_ShouldThrowBusinessRuleException() {
         // Given
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(reservationRepository.countConflictingReservations(1L, testCheckIn, testCheckOut))
             .thenReturn(1L); // Room has conflicting reservation
         
@@ -264,8 +264,8 @@ class ReservationServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Room is not available for the selected dates");
         
-        verify(roomRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
+        verify(userIdentityPort).findById(1L);
         verify(reservationRepository).countConflictingReservations(1L, testCheckIn, testCheckOut);
         verify(reservationRepository, never()).save(any());
     }
@@ -278,7 +278,7 @@ class ReservationServiceTest {
             .hasMessageContaining("Currency must be a 3-character code");
         
         // Validation happens before repository calls
-        verify(roomRepository, never()).findById(any());
+        verify(roomInventoryPort, never()).findById(any());
         verify(reservationRepository, never()).save(any());
     }
 
@@ -291,7 +291,7 @@ class ReservationServiceTest {
         LocalDate newCheckOut = LocalDate.now().plusDays(7);
         
         when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testReservation));
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
         when(reservationRepository.countConflictingReservations(1L, newCheckIn, newCheckOut, 1L))
             .thenReturn(0L);
         when(reservationRepository.save(any(Reservation.class))).thenReturn(testReservation);
@@ -305,7 +305,7 @@ class ReservationServiceTest {
         assertThat(result.getCheckOut()).isEqualTo(newCheckOut);
         
         verify(reservationRepository).findByIdForUpdate(1L);
-        verify(roomRepository).findByIdForUpdate(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
         verify(reservationRepository).countConflictingReservations(1L, newCheckIn, newCheckOut, 1L);
         verify(reservationRepository).save(testReservation);
     }
@@ -331,7 +331,7 @@ class ReservationServiceTest {
         LocalDate newCheckOut = LocalDate.now().plusDays(7);
         
         when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testReservation));
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
         when(reservationRepository.countConflictingReservations(1L, newCheckIn, newCheckOut, 1L))
             .thenReturn(1L);
         
@@ -341,7 +341,7 @@ class ReservationServiceTest {
             .hasMessageContaining("Room is not available for the selected dates");
         
         verify(reservationRepository).findByIdForUpdate(1L);
-        verify(roomRepository).findByIdForUpdate(1L);
+        verify(roomInventoryPort).findByIdForUpdate(1L);
         verify(reservationRepository).countConflictingReservations(1L, newCheckIn, newCheckOut, 1L);
         verify(reservationRepository, never()).save(any());
     }
@@ -418,7 +418,7 @@ class ReservationServiceTest {
     @Test
     void isRoomAvailable_WithAvailableRoom_ShouldReturnTrue() {
         // Given
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findById(1L)).thenReturn(Optional.of(testRoom));
         when(reservationRepository.countConflictingReservations(1L, testCheckIn, testCheckOut))
             .thenReturn(0L);
         
@@ -433,7 +433,7 @@ class ReservationServiceTest {
     @Test
     void isRoomAvailable_WithConflictingReservation_ShouldReturnFalse() {
         // Given
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findById(1L)).thenReturn(Optional.of(testRoom));
         when(reservationRepository.countConflictingReservations(1L, testCheckIn, testCheckOut))
             .thenReturn(1L);
         
@@ -448,7 +448,7 @@ class ReservationServiceTest {
     @Test
     void isRoomAvailable_WithOutOfServiceRoom_ShouldReturnFalse() {
         testRoom.setStatus(RoomStatus.OUT_OF_SERVICE);
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findById(1L)).thenReturn(Optional.of(testRoom));
 
         boolean result = reservationService.isRoomAvailable(1L, testCheckIn, testCheckOut);
 
@@ -459,7 +459,7 @@ class ReservationServiceTest {
     @Test
     void getAvailableRooms_WithValidCriteria_ShouldReturnAvailableRooms() {
         // Given
-        when(roomRepository.findAvailableRooms(testCheckIn, testCheckOut, 2))
+        when(roomInventoryPort.findAvailableRooms(testCheckIn, testCheckOut, 2))
             .thenReturn(List.of(testRoom));
         
         // When
@@ -469,13 +469,13 @@ class ReservationServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0)).isEqualTo(testRoom);
         
-        verify(roomRepository).findAvailableRooms(testCheckIn, testCheckOut, 2);
+        verify(roomInventoryPort).findAvailableRooms(testCheckIn, testCheckOut, 2);
     }
 
     @Test
     void getAvailableRooms_ShouldExcludeOutOfServiceRooms() {
         // Given
-        when(roomRepository.findAvailableRooms(testCheckIn, testCheckOut, 2))
+        when(roomInventoryPort.findAvailableRooms(testCheckIn, testCheckOut, 2))
             .thenReturn(List.of(testRoom));
         
         // When
@@ -484,7 +484,7 @@ class ReservationServiceTest {
         // Then
         assertThat(result).hasSize(1);
         assertThat(result.get(0)).isEqualTo(testRoom);
-        verify(roomRepository).findAvailableRooms(testCheckIn, testCheckOut, 2);
+        verify(roomInventoryPort).findAvailableRooms(testCheckIn, testCheckOut, 2);
     }
 
     // ========== BUSINESS LOGIC TESTS ==========
@@ -714,7 +714,7 @@ class ReservationServiceTest {
         LocalDate newCheckOut = LocalDate.now().plusDays(7); // 2 nights * 100 + 10% tax = 220.00
 
         when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testReservation));
-        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
+        when(roomInventoryPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
         when(reservationRepository.countConflictingReservations(1L, newCheckIn, newCheckOut, 1L)).thenReturn(0L);
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -747,7 +747,7 @@ class ReservationServiceTest {
         expensiveRoom.setId(2L);
 
         when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testReservation));
-        when(roomRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(expensiveRoom));
+        when(roomInventoryPort.findByIdForUpdate(2L)).thenReturn(Optional.of(expensiveRoom));
         when(reservationRepository.countConflictingReservations(2L, testReservation.getCheckIn(), testReservation.getCheckOut(), 1L))
             .thenReturn(0L);
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));

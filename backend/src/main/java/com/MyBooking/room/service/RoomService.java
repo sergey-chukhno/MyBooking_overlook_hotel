@@ -9,12 +9,10 @@ package com.MyBooking.room.service;
 
 import com.MyBooking.room.domain.*;
 import com.MyBooking.room.repository.*;
-import com.MyBooking.reservation.domain.Reservation;
-import com.MyBooking.reservation.domain.ReservationStatus;
-import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -49,10 +47,10 @@ public class RoomService {
     private RoomStatusUpdateRepository roomStatusUpdateRepository;
     
     @Autowired
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
     
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Autowired(required = false)
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
@@ -183,11 +181,7 @@ public class RoomService {
 
         ensureNoActiveReservationsForOutOfService(roomId, status);
 
-        boolean hasActiveOverCapacityReservation = reservationRepository.findByRoomId(roomId).stream()
-            .anyMatch(r -> r.getStatus() == ReservationStatus.CONFIRMED
-                && r.getCheckOut() != null && !r.getCheckOut().isBefore(LocalDate.now())
-                && r.getNumberOfGuests() != null && r.getNumberOfGuests() > capacity);
-        if (hasActiveOverCapacityReservation) {
+        if (reservationLookupPort.hasActiveConfirmedReservationExceedingCapacity(roomId, LocalDate.now(), capacity)) {
             throw new BusinessRuleException("Cannot reduce room capacity below active reservation guest count");
         }
         
@@ -212,8 +206,7 @@ public class RoomService {
     public void deleteRoom(Long roomId) {
         Room room = roomRepository.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
-        if (reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                roomId, ReservationStatus.CONFIRMED, LocalDate.now())) {
+        if (reservationLookupPort.hasActiveConfirmedReservation(roomId, LocalDate.now())) {
             throw new BusinessRuleException("Cannot take room out of service while active or upcoming confirmed reservations exist.");
         }
         room.setStatus(RoomStatus.OUT_OF_SERVICE);
@@ -246,7 +239,7 @@ public class RoomService {
         }
         
         // Check for overlapping reservations using aggregate count
-        return reservationRepository.countConflictingReservations(roomId, checkIn, checkOut) == 0;
+        return !reservationLookupPort.hasConflictingReservations(roomId, checkIn, checkOut);
     }
 
     /**
@@ -340,8 +333,7 @@ public class RoomService {
     public Room markRoomAsOutOfService(Long roomId, String reason, User updatedBy) {
         Room room = roomRepository.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
-        if (reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                roomId, ReservationStatus.CONFIRMED, LocalDate.now())) {
+        if (reservationLookupPort.hasActiveConfirmedReservation(roomId, LocalDate.now())) {
             throw new BusinessRuleException("Cannot mark room as out of service while it has active or future confirmed reservations");
         }
         RoomStatus oldStatus = room.getStatus();
@@ -630,7 +622,7 @@ public class RoomService {
      */
     private User getSystemUser() {
         // Try to find existing system user
-        Optional<User> systemUser = userRepository.findByEmail("system@hotel.com");
+        Optional<User> systemUser = userIdentityPort.findByEmail("system@hotel.com");
         
         if (systemUser.isPresent()) {
             return systemUser.get();
@@ -653,15 +645,15 @@ public class RoomService {
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager);
             requiresNewTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             try {
-                return requiresNewTx.execute(status -> userRepository.save(newSystemUser));
+                return requiresNewTx.execute(status -> userIdentityPort.save(newSystemUser));
             } catch (org.springframework.dao.DataIntegrityViolationException ex) {
-                return userRepository.findByEmail("system@hotel.com").orElseThrow(() -> ex);
+                return userIdentityPort.findByEmail("system@hotel.com").orElseThrow(() -> ex);
             }
         }
         try {
-            return userRepository.save(newSystemUser);
+            return userIdentityPort.save(newSystemUser);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
-            return userRepository.findByEmail("system@hotel.com").orElseThrow(() -> ex);
+            return userIdentityPort.findByEmail("system@hotel.com").orElseThrow(() -> ex);
         }
     }
 
@@ -729,8 +721,7 @@ public class RoomService {
 
     private void ensureNoActiveReservationsForOutOfService(Long roomId, RoomStatus status) {
         if (status == RoomStatus.OUT_OF_SERVICE &&
-            reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                roomId, ReservationStatus.CONFIRMED, LocalDate.now())) {
+            reservationLookupPort.hasActiveConfirmedReservation(roomId, LocalDate.now())) {
             throw new BusinessRuleException("Cannot mark room as out of service while it has active or future confirmed reservations");
         }
     }
@@ -765,7 +756,7 @@ public class RoomService {
      */
     @Transactional(readOnly = true)
     public User getUserByUsername(String username) {
-        return userRepository.findByEmail(username)
+        return userIdentityPort.findByEmail(username)
             .orElseThrow(() -> new NotFoundException("User not found: " + username));
     }
 }

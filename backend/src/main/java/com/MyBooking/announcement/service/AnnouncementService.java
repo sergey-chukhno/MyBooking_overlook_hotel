@@ -2,7 +2,7 @@ package com.MyBooking.announcement.service;
 
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -11,7 +11,7 @@ import com.MyBooking.announcement.dto.*;
 import com.MyBooking.announcement.repository.*;
 import com.MyBooking.employee.domain.Department;
 import com.MyBooking.employee.domain.Employee;
-import com.MyBooking.employee.repository.EmployeeRepository;
+import com.MyBooking.common.port.EmployeeDirectoryPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -37,10 +37,10 @@ public class AnnouncementService {
     private AnnouncementReplyRepository announcementReplyRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Autowired
-    private EmployeeRepository employeeRepository;
+    private EmployeeDirectoryPort employeeDirectoryPort;
 
     // ==================== ANNOUNCEMENT MANAGEMENT ====================
 
@@ -57,7 +57,7 @@ public class AnnouncementService {
      */
     public Announcement createAnnouncement(Long createdByUserId, String title, String content,
                                          AnnouncementPriority priority, Department targetDepartment, Role targetRole) {
-        User createdBy = userRepository.findById(createdByUserId)
+        User createdBy = userIdentityPort.findById(createdByUserId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + createdByUserId));
 
         Department effectiveDepartment = targetDepartment != null ? targetDepartment : Department.ALL;
@@ -165,7 +165,7 @@ public class AnnouncementService {
         }
 
         // Validate user exists
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
 
         // Create reply
@@ -236,7 +236,7 @@ public class AnnouncementService {
      */
     @Transactional(readOnly = true)
     public Page<Announcement> getAnnouncementsByCreator(Long userId, Pageable pageable) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         
         return announcementRepository.findByCreatedBy(user, pageable);
@@ -332,7 +332,7 @@ public class AnnouncementService {
      */
     @Transactional(readOnly = true)
     public List<Announcement> getAnnouncementsByCreatorOrderedByDate(Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         
         return announcementRepository.findByCreatedByOrderByCreatedAtDesc(user);
@@ -345,7 +345,7 @@ public class AnnouncementService {
      */
     @Transactional(readOnly = true)
     public Page<Announcement> getVisibleAnnouncementsForUser(Long userId, Pageable pageable) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
 
         if (user.getRole() == Role.ADMIN) {
@@ -376,7 +376,7 @@ public class AnnouncementService {
 
     @Transactional(readOnly = true)
     public AnnouncementResponseDto getAnnouncementByIdForUserAsDto(Long announcementId, Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         Announcement announcement = getAnnouncementById(announcementId);
 
@@ -396,7 +396,7 @@ public class AnnouncementService {
     }
 
     public AnnouncementReplyResponseDto addReplyAsDto(Long announcementId, Long userId, AnnouncementReplyRequestDto request) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         Announcement announcement = announcementRepository.findByIdForUpdate(announcementId)
             .orElseThrow(() -> new NotFoundException("Announcement not found with ID: " + announcementId));
@@ -408,7 +408,7 @@ public class AnnouncementService {
 
     @Transactional(readOnly = true)
     public List<AnnouncementReplyResponseDto> getRepliesAsDto(Long announcementId, Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         Announcement announcement = getAnnouncementById(announcementId);
         assertUserCanAccessAnnouncement(user, announcement);
@@ -420,10 +420,10 @@ public class AnnouncementService {
     }
 
     private Department resolveUserDepartment(Long userId) {
-        if (employeeRepository == null) {
+        if (employeeDirectoryPort == null) {
             return Department.ALL;
         }
-        return employeeRepository.findByUserId(userId)
+        return employeeDirectoryPort.findByUserId(userId)
                 .map(Employee::getDepartment)
                 .orElse(Department.ALL);
     }
@@ -452,7 +452,7 @@ public class AnnouncementService {
 
     @Transactional(readOnly = true)
     public AnnouncementResponseDto getAnnouncementByPublicIdForUserAsDto(UUID announcementPublicId, Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
@@ -475,7 +475,7 @@ public class AnnouncementService {
 
     public AnnouncementReplyResponseDto addReplyByPublicIdAsDto(
             UUID announcementPublicId, Long userId, AnnouncementReplyRequestDto request) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
@@ -489,7 +489,7 @@ public class AnnouncementService {
 
     @Transactional(readOnly = true)
     public List<AnnouncementReplyResponseDto> getRepliesByPublicIdAsDto(UUID announcementPublicId, Long userId) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);

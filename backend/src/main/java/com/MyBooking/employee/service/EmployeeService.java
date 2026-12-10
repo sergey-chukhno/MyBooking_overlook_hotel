@@ -9,7 +9,7 @@ package com.MyBooking.employee.service;
 
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -50,7 +50,7 @@ public class EmployeeService {
     private ShiftRepository shiftRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     // ==================== EMPLOYEE MANAGEMENT ====================
 
@@ -59,7 +59,7 @@ public class EmployeeService {
      */
     public Employee createEmployee(Long userId, String jobTitle) {
         // Validate user exists and is not already an employee
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
 
         if (employeeRepository.existsByUserId(userId)) {
@@ -874,7 +874,7 @@ public class EmployeeService {
     }
 
     public Employee createEmployeeByUserPublicId(UUID userPublicId, String jobTitle) {
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return createEmployee(user.getId(), jobTitle);
     }

@@ -5,13 +5,13 @@ import com.MyBooking.announcement.repository.AnnouncementRepository;
 import com.MyBooking.announcement.repository.AnnouncementReplyRepository;
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.employee.domain.Department;
 import com.MyBooking.employee.domain.Employee;
 import com.MyBooking.employee.domain.EmployeeStatus;
-import com.MyBooking.employee.repository.EmployeeRepository;
+import com.MyBooking.common.port.EmployeeDirectoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,10 +42,10 @@ class AnnouncementServiceTest {
     private AnnouncementReplyRepository announcementReplyRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Mock
-    private EmployeeRepository employeeRepository;
+    private EmployeeDirectoryPort employeeDirectoryPort;
 
     @InjectMocks
     private AnnouncementService announcementService;
@@ -108,7 +108,7 @@ class AnnouncementServiceTest {
     @Test
     void createAnnouncement_WithValidData_ShouldCreatePublishedAnnouncement() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(announcementRepository.save(any(Announcement.class))).thenAnswer(invocation -> {
             Announcement announcement = invocation.getArgument(0);
             announcement.setId(1L);
@@ -127,14 +127,14 @@ class AnnouncementServiceTest {
         assertThat(result.getStatus()).isEqualTo(AnnouncementStatus.PUBLISHED);
         assertThat(result.getCreatedBy()).isEqualTo(testUser);
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(announcementRepository).save(any(Announcement.class));
     }
 
     @Test
     void createAnnouncement_WithInvalidUser_ShouldThrowNotFoundException() {
         // Given
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> announcementService.createAnnouncement(
@@ -142,7 +142,7 @@ class AnnouncementServiceTest {
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("User not found with ID: 999");
 
-        verify(userRepository).findById(999L);
+        verify(userIdentityPort).findById(999L);
         verify(announcementRepository, never()).save(any());
     }
 
@@ -324,7 +324,7 @@ class AnnouncementServiceTest {
     void addReply_WithValidData_ShouldAddReply() {
         // Given
         when(announcementRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testAnnouncement));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(testUser2));
+        when(userIdentityPort.findById(2L)).thenReturn(Optional.of(testUser2));
         when(announcementReplyRepository.save(any(AnnouncementReply.class))).thenAnswer(invocation -> {
             AnnouncementReply reply = invocation.getArgument(0);
             reply.setId(1L);
@@ -341,7 +341,7 @@ class AnnouncementServiceTest {
         assertThat(result.getUser()).isEqualTo(testUser2);
 
         verify(announcementRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(2L);
+        verify(userIdentityPort).findById(2L);
         verify(announcementReplyRepository).save(any(AnnouncementReply.class));
     }
 
@@ -356,7 +356,7 @@ class AnnouncementServiceTest {
             .hasMessageContaining("Cannot reply to non-published announcement");
 
         verify(announcementRepository).findByIdForUpdate(2L);
-        verify(userRepository, never()).findById(any());
+        verify(userIdentityPort, never()).findById(any());
         verify(announcementReplyRepository, never()).save(any());
     }
 
@@ -364,7 +364,7 @@ class AnnouncementServiceTest {
     void addReply_WithInvalidUser_ShouldThrowNotFoundException() {
         // Given
         when(announcementRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testAnnouncement));
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> announcementService.addReply(1L, 999L, "Test reply message"))
@@ -372,7 +372,7 @@ class AnnouncementServiceTest {
             .hasMessageContaining("User not found with ID: 999");
 
         verify(announcementRepository).findByIdForUpdate(1L);
-        verify(userRepository).findById(999L);
+        verify(userIdentityPort).findById(999L);
         verify(announcementReplyRepository, never()).save(any());
     }
 
@@ -501,7 +501,7 @@ class AnnouncementServiceTest {
         // Given
         Pageable pageable = PageRequest.of(0, 10);
         Page<Announcement> expectedPage = new PageImpl<>(Arrays.asList(testAnnouncement));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(announcementRepository.findByCreatedBy(testUser, pageable)).thenReturn(expectedPage);
 
         // When
@@ -512,7 +512,7 @@ class AnnouncementServiceTest {
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0)).isEqualTo(testAnnouncement);
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(announcementRepository).findByCreatedBy(testUser, pageable);
     }
 
@@ -664,7 +664,7 @@ class AnnouncementServiceTest {
     @Test
     void getAnnouncementsByCreatorOrderedByDate_ShouldReturnOrderedAnnouncements() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(announcementRepository.findByCreatedByOrderByCreatedAtDesc(testUser))
             .thenReturn(Arrays.asList(testAnnouncement));
 
@@ -676,13 +676,13 @@ class AnnouncementServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0)).isEqualTo(testAnnouncement);
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(announcementRepository).findByCreatedByOrderByCreatedAtDesc(testUser);
     }
 
     @Test
     void createAnnouncement_WithAudienceScoping_ShouldPersistTargetDepartmentAndRole() {
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(announcementRepository.save(any(Announcement.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Announcement result = announcementService.createAnnouncement(
@@ -701,8 +701,8 @@ class AnnouncementServiceTest {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Announcement> expectedPage = new PageImpl<>(Arrays.asList(testAnnouncement));
 
-        when(userRepository.findById(2L)).thenReturn(Optional.of(testUser2));
-        when(employeeRepository.findByUserId(2L)).thenReturn(Optional.of(emp));
+        when(userIdentityPort.findById(2L)).thenReturn(Optional.of(testUser2));
+        when(employeeDirectoryPort.findByUserId(2L)).thenReturn(Optional.of(emp));
         when(announcementRepository.findVisibleAnnouncementsForAudience(
                 Department.HOUSEKEEPING, Role.EMPLOYEE, AnnouncementStatus.PUBLISHED, pageable))
                 .thenReturn(expectedPage);
@@ -720,7 +720,7 @@ class AnnouncementServiceTest {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Announcement> expectedPage = new PageImpl<>(Arrays.asList(testAnnouncement));
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(announcementRepository.findByStatus(AnnouncementStatus.PUBLISHED, pageable))
                 .thenReturn(expectedPage);
 
@@ -728,6 +728,6 @@ class AnnouncementServiceTest {
 
         assertThat(result.getContent()).hasSize(1);
         verify(announcementRepository).findByStatus(AnnouncementStatus.PUBLISHED, pageable);
-        verify(employeeRepository, never()).findByUserId(anyLong());
+        verify(employeeDirectoryPort, never()).findByUserId(anyLong());
     }
 }

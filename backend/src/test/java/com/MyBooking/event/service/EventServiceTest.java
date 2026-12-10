@@ -16,7 +16,7 @@ import com.MyBooking.event.repository.EventBookingRepository;
 import com.MyBooking.event.repository.EventRepository;
 import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
-import com.MyBooking.installation.repository.InstallationRepository;
+import com.MyBooking.common.port.InstallationLookupPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,8 +30,8 @@ import org.springframework.data.domain.Pageable;
 
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.UserIdentityPort;
+import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.event.dto.EventBookingCreateRequestDto;
 import com.MyBooking.event.dto.EventBookingResponseDto;
 import com.MyBooking.event.domain.EventBooking;
@@ -59,13 +59,13 @@ class EventServiceTest {
     private EventBookingRepository eventBookingRepository;
 
     @Mock
-    private InstallationRepository installationRepository;
+    private InstallationLookupPort installationLookupPort;
 
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Mock
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
 
     @InjectMocks
     private EventService eventService;
@@ -114,7 +114,7 @@ class EventServiceTest {
     @Test
     void createEvent_WithValidData_ShouldCreateEvent() {
         // Given
-        when(installationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
+        when(installationLookupPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
         when(eventRepository.existsOverlappingEventForInstallation(1L, testStartTime, testEndTime)).thenReturn(false);
         when(eventRepository.save(any(Event.class))).thenReturn(testEvent);
 
@@ -131,7 +131,7 @@ class EventServiceTest {
         assertThat(result.getCapacity()).isEqualTo(20);
         assertThat(result.getInstallation()).isEqualTo(testInstallation);
 
-        verify(installationRepository).findByIdForUpdate(1L);
+        verify(installationLookupPort).findByIdForUpdate(1L);
         verify(eventRepository).existsOverlappingEventForInstallation(1L, testStartTime, testEndTime);
         verify(eventRepository).save(any(Event.class));
     }
@@ -139,7 +139,7 @@ class EventServiceTest {
     @Test
     void createEvent_WithNonExistentInstallation_ShouldThrowNotFoundException() {
         // Given
-        when(installationRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
+        when(installationLookupPort.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> eventService.createEvent(
@@ -148,14 +148,14 @@ class EventServiceTest {
         )).isInstanceOf(NotFoundException.class)
           .hasMessageContaining("Installation not found with ID: 999");
 
-        verify(installationRepository).findByIdForUpdate(999L);
+        verify(installationLookupPort).findByIdForUpdate(999L);
         verify(eventRepository, never()).save(any());
     }
 
     @Test
     void createEvent_WithCapacityExceedingInstallation_ShouldThrowBusinessRuleException() {
         // Given
-        when(installationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
+        when(installationLookupPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
 
         // When & Then
         assertThatThrownBy(() -> eventService.createEvent(
@@ -164,7 +164,7 @@ class EventServiceTest {
         )).isInstanceOf(BusinessRuleException.class)
           .hasMessageContaining("Event capacity (60) exceeds installation capacity (50)");
 
-        verify(installationRepository).findByIdForUpdate(1L);
+        verify(installationLookupPort).findByIdForUpdate(1L);
         verify(eventRepository, never()).save(any());
     }
 
@@ -180,7 +180,7 @@ class EventServiceTest {
         )).isInstanceOf(BusinessRuleException.class)
           .hasMessageContaining("Event end time must be after start time");
 
-        verify(installationRepository, never()).findById(any());
+        verify(installationLookupPort, never()).findById(any());
         verify(eventRepository, never()).save(any());
     }
 
@@ -196,7 +196,7 @@ class EventServiceTest {
         )).isInstanceOf(BusinessRuleException.class)
           .hasMessageContaining("Event start time cannot be in the past");
 
-        verify(installationRepository, never()).findById(any());
+        verify(installationLookupPort, never()).findById(any());
         verify(eventRepository, never()).save(any());
     }
 
@@ -207,7 +207,7 @@ class EventServiceTest {
         conflictingEvent.setStartAt(testStartTime.plusMinutes(30));
         conflictingEvent.setEndAt(testEndTime.plusMinutes(30));
 
-        when(installationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
+        when(installationLookupPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
         when(eventRepository.existsOverlappingEventForInstallation(1L, testStartTime, testEndTime)).thenReturn(true);
 
         // When & Then
@@ -217,7 +217,7 @@ class EventServiceTest {
         )).isInstanceOf(BusinessRuleException.class)
           .hasMessageContaining("Installation is not available for the selected time");
 
-        verify(installationRepository).findByIdForUpdate(1L);
+        verify(installationLookupPort).findByIdForUpdate(1L);
         verify(eventRepository).existsOverlappingEventForInstallation(1L, testStartTime, testEndTime);
         verify(eventRepository, never()).save(any());
     }
@@ -237,7 +237,7 @@ class EventServiceTest {
         updatedEvent.setInstallation(testInstallation);
 
         when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
-        when(installationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
+        when(installationLookupPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(0);
         when(eventRepository.existsOverlappingEventForInstallationExcludingEvent(
                 1L, testStartTime.plusHours(1), testEndTime.plusHours(1), 1L)).thenReturn(false);
@@ -254,7 +254,7 @@ class EventServiceTest {
         assertThat(result.getCapacity()).isEqualTo(25);
 
         verify(eventRepository).findByIdForUpdate(1L);
-        verify(installationRepository).findByIdForUpdate(1L);
+        verify(installationLookupPort).findByIdForUpdate(1L);
         verify(eventRepository).save(any(Event.class));
     }
 
@@ -555,7 +555,7 @@ class EventServiceTest {
         request.setNumberOfParticipants(5);
 
         when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(10); // 10 booked out of 20
         when(eventBookingRepository.save(any(EventBooking.class))).thenAnswer(invocation -> {
             EventBooking b = invocation.getArgument(0);
@@ -588,7 +588,7 @@ class EventServiceTest {
         request.setNumberOfParticipants(15); // Requests 15, but 10 are already booked out of 20 capacity
 
         when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(10);
 
         // When & Then
@@ -656,7 +656,7 @@ class EventServiceTest {
     @Test
     void updateEvent_WithCapacityLessThanConfirmedParticipants_ShouldThrowBusinessRuleException() {
         when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
-        when(installationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
+        when(installationLookupPort.findByIdForUpdate(1L)).thenReturn(Optional.of(testInstallation));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(15);
 
         assertThatThrownBy(() -> eventService.updateEvent(1L, "Updated Meeting", "Description",
@@ -703,8 +703,8 @@ class EventServiceTest {
         request.setNumberOfParticipants(1);
 
         when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-        when(reservationRepository.findByPublicIdAndClientId(otherResPublicId, 1L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
+        when(reservationLookupPort.findByPublicIdAndClientId(otherResPublicId, 1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> eventService.createEventBookingAsDto(request, 1L))
             .isInstanceOf(NotFoundException.class)
@@ -724,7 +724,7 @@ class EventServiceTest {
         testEvent.setEndAt(testEvent.getStartAt().plusMinutes(30));
 
         when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(0);
         when(eventBookingRepository.save(any(EventBooking.class))).thenAnswer(inv -> inv.getArgument(0));
 

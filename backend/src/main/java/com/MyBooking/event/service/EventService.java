@@ -14,11 +14,11 @@ import com.MyBooking.event.repository.EventRepository;
 import com.MyBooking.event.repository.EventBookingRepository;
 import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
-import com.MyBooking.installation.repository.InstallationRepository;
+import com.MyBooking.common.port.InstallationLookupPort;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.reservation.domain.Reservation;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -47,13 +47,13 @@ public class EventService {
     private EventBookingRepository eventBookingRepository;
     
     @Autowired
-    private InstallationRepository installationRepository;
+    private InstallationLookupPort installationLookupPort;
     
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
     
     @Autowired
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
 
     // ========== EVENT MANAGEMENT ==========
 
@@ -68,7 +68,7 @@ public class EventService {
         validateEventInputs(name, eventType, startAt, endAt, capacity, price, currency);
         
         // Get and lock installation to serialize concurrent event scheduling
-        Installation installation = installationRepository.findByIdForUpdate(installationId)
+        Installation installation = installationLookupPort.findByIdForUpdate(installationId)
             .orElseThrow(() -> new NotFoundException("Installation not found with ID: " + installationId));
         
         // Validate event capacity against installation capacity
@@ -106,7 +106,7 @@ public class EventService {
         validateEventInputs(name, eventType, startAt, endAt, capacity, price, currency);
         
         // Get and lock installation to serialize concurrent event scheduling
-        Installation installation = installationRepository.findByIdForUpdate(installationId)
+        Installation installation = installationLookupPort.findByIdForUpdate(installationId)
             .orElseThrow(() -> new NotFoundException("Installation not found with ID: " + installationId));
         
         // Validate event capacity against installation capacity and existing confirmed bookings
@@ -294,7 +294,7 @@ public class EventService {
     @Transactional(readOnly = true)
     public List<Installation> getAvailableInstallations(LocalDateTime startAt, LocalDateTime endAt, 
                                                        Integer requiredCapacity, InstallationType installationType) {
-        return installationRepository.findAvailableInstallations(startAt, endAt, requiredCapacity, installationType);
+        return installationLookupPort.findAvailableInstallations(startAt, endAt, requiredCapacity, installationType);
     }
 
     /**
@@ -520,7 +520,7 @@ public class EventService {
      * Create event from DTO (UUIDv7 {@code installationPublicId}).
      */
     public com.MyBooking.event.dto.EventResponseDto createEventAsDto(com.MyBooking.event.dto.EventCreateRequestDto request) {
-        Installation installation = installationRepository.findByPublicId(request.getInstallationPublicId())
+        Installation installation = installationLookupPort.findByPublicId(request.getInstallationPublicId())
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Event event = createEvent(
             request.getName(),
@@ -582,7 +582,7 @@ public class EventService {
         BigDecimal price = request.getPrice() != null ? request.getPrice() : event.getPrice();
         String currency = request.getCurrency() != null ? request.getCurrency() : event.getCurrency();
         Long installationId = request.getInstallationPublicId() != null
-            ? installationRepository.findByPublicId(request.getInstallationPublicId())
+            ? installationLookupPort.findByPublicId(request.getInstallationPublicId())
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound).getId()
             : event.getInstallation().getId();
 
@@ -610,7 +610,7 @@ public class EventService {
             Pageable pageable) {
         Long installationId = null;
         if (criteria.getInstallationPublicId() != null) {
-            Optional<Installation> inst = installationRepository.findByPublicId(criteria.getInstallationPublicId());
+            Optional<Installation> inst = installationLookupPort.findByPublicId(criteria.getInstallationPublicId());
             if (inst.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -651,7 +651,7 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public Page<com.MyBooking.event.dto.EventResponseDto> getEventsByInstallationPublicIdAsDto(UUID installationPublicId, Pageable pageable) {
-        Installation installation = installationRepository.findByPublicId(installationPublicId)
+        Installation installation = installationLookupPort.findByPublicId(installationPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return getEventsByInstallationAsDto(installation.getId(), pageable);
     }
@@ -699,13 +699,13 @@ public class EventService {
         }
 
         // Get user and validate
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
 
         // Get reservation if provided (ownership-scoped anti-oracle 404)
         Reservation reservation = null;
         if (request.getReservationPublicId() != null) {
-            reservation = reservationRepository.findByPublicIdAndClientId(request.getReservationPublicId(), userId)
+            reservation = reservationLookupPort.findByPublicIdAndClientId(request.getReservationPublicId(), userId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
             if (reservation.getStatus() == com.MyBooking.reservation.domain.ReservationStatus.CANCELLED) {
                 throw new BusinessRuleException("Cannot link an event booking to a cancelled reservation");
@@ -849,7 +849,7 @@ public class EventService {
      */
     @Deprecated(forRemoval = true)
     public Long getUserIdByEmail(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userIdentityPort.findByEmail(email)
             .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
         return user.getId();
     }

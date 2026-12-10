@@ -2,7 +2,7 @@ package com.MyBooking.employee.service;
 
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.employee.domain.*;
@@ -51,7 +51,7 @@ class EmployeeServiceTest {
     private ShiftRepository shiftRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @InjectMocks
     private EmployeeService employeeService;
@@ -117,7 +117,7 @@ class EmployeeServiceTest {
     @Test
     void createEmployee_WithValidData_ShouldCreateEmployee() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(employeeRepository.existsByUserId(1L)).thenReturn(false);
         when(employeeRepository.save(any(Employee.class))).thenReturn(testEmployee);
 
@@ -130,7 +130,7 @@ class EmployeeServiceTest {
         assertThat(result.getJobTitle()).isEqualTo("Receptionist");
         assertThat(result.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(employeeRepository).existsByUserId(1L);
         verify(employeeRepository).save(any(Employee.class));
     }
@@ -138,21 +138,21 @@ class EmployeeServiceTest {
     @Test
     void createEmployee_WithNonExistentUser_ShouldThrowNotFoundException() {
         // Given
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> employeeService.createEmployee(999L, "Receptionist"))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("User not found with ID: 999");
 
-        verify(userRepository).findById(999L);
+        verify(userIdentityPort).findById(999L);
         verify(employeeRepository, never()).save(any());
     }
 
     @Test
     void createEmployee_WithExistingEmployee_ShouldThrowBusinessRuleException() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(employeeRepository.existsByUserId(1L)).thenReturn(true);
 
         // When & Then
@@ -160,7 +160,7 @@ class EmployeeServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("User is already an employee");
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(employeeRepository).existsByUserId(1L);
         verify(employeeRepository, never()).save(any());
     }

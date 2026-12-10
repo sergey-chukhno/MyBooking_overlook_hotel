@@ -6,9 +6,9 @@ import com.MyBooking.feedback.repository.FeedbackRepository;
 import com.MyBooking.feedback.repository.FeedbackReplyRepository;
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.reservation.domain.Reservation;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,9 +41,9 @@ class FeedbackServiceTest {
     @Mock
     private FeedbackReplyRepository feedbackReplyRepository;
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
     @Mock
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
 
     @InjectMocks
     private FeedbackService feedbackService;
@@ -78,8 +78,8 @@ class FeedbackServiceTest {
     @Test
     void createFeedback_WithValidData_ShouldCreateFeedback() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(feedbackRepository.existsByUserAndReservation(testClient, testReservation)).thenReturn(false);
         when(feedbackRepository.save(any(Feedback.class))).thenAnswer(invocation -> {
             Feedback feedback = invocation.getArgument(0);
@@ -97,8 +97,8 @@ class FeedbackServiceTest {
         assertThat(result.getUser()).isEqualTo(testClient);
         assertThat(result.getReservation()).isEqualTo(testReservation);
 
-        verify(userRepository).findById(1L);
-        verify(reservationRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
+        verify(reservationLookupPort).findById(1L);
         verify(feedbackRepository).existsByUserAndReservation(testClient, testReservation);
         verify(feedbackRepository).save(any(Feedback.class));
     }
@@ -106,22 +106,22 @@ class FeedbackServiceTest {
     @Test
     void createFeedback_WithInvalidUser_ShouldThrowNotFoundException() {
         // Given
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(999L)).thenReturn(Optional.empty());
 
         // When / Then
         NotFoundException exception = assertThrows(NotFoundException.class, () ->
             feedbackService.createFeedback(999L, 1L, 4, "Great stay!"));
 
         assertThat(exception.getMessage()).isEqualTo("User not found with ID: 999");
-        verify(userRepository).findById(999L);
+        verify(userIdentityPort).findById(999L);
         verify(feedbackRepository, never()).save(any(Feedback.class));
     }
 
     @Test
     void createFeedback_WithInvalidRating_ShouldThrowBusinessRuleException() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
 
         // When / Then
         BusinessRuleException exception = assertThrows(BusinessRuleException.class, () ->
@@ -135,8 +135,8 @@ class FeedbackServiceTest {
     void createFeedback_WithCancelledReservation_ShouldThrowBusinessRuleException() {
         // Given
         testReservation.setStatus(com.MyBooking.reservation.domain.ReservationStatus.CANCELLED);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
 
         // When / Then
         BusinessRuleException exception = assertThrows(BusinessRuleException.class, () ->
@@ -151,8 +151,8 @@ class FeedbackServiceTest {
         // Given
         User employee = new User("Employee", "User", "employee@hotel.com", "password", "1111111111", "Employee Office", LocalDate.of(1990, 1, 1), Role.EMPLOYEE);
         employee.setId(3L);
-        when(userRepository.findById(3L)).thenReturn(Optional.of(employee));
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(userIdentityPort.findById(3L)).thenReturn(Optional.of(employee));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
 
         // When / Then
         BusinessRuleException exception = assertThrows(BusinessRuleException.class, () ->
@@ -165,8 +165,8 @@ class FeedbackServiceTest {
     @Test
     void createFeedback_WithExistingFeedback_ShouldThrowBusinessRuleException() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(feedbackRepository.existsByUserAndReservation(testClient, testReservation)).thenReturn(true);
 
         // When / Then
@@ -214,7 +214,7 @@ class FeedbackServiceTest {
     void addReply_WithValidData_ShouldAddReply() {
         // Given
         when(feedbackRepository.findById(1L)).thenReturn(Optional.of(testFeedback));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(testAdmin));
+        when(userIdentityPort.findById(2L)).thenReturn(Optional.of(testAdmin));
         when(feedbackReplyRepository.save(any(FeedbackReply.class))).thenAnswer(invocation -> {
             FeedbackReply reply = invocation.getArgument(0);
             reply.setId(1L);
@@ -231,7 +231,7 @@ class FeedbackServiceTest {
         assertThat(result.getAdminUser()).isEqualTo(testAdmin);
 
         verify(feedbackRepository).findById(1L);
-        verify(userRepository).findById(2L);
+        verify(userIdentityPort).findById(2L);
         verify(feedbackReplyRepository).save(any(FeedbackReply.class));
     }
 
@@ -239,7 +239,7 @@ class FeedbackServiceTest {
     void addReply_WithNonAdminUser_ShouldThrowBusinessRuleException() {
         // Given
         when(feedbackRepository.findById(1L)).thenReturn(Optional.of(testFeedback));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
 
         // When / Then
         BusinessRuleException exception = assertThrows(BusinessRuleException.class, () ->
@@ -292,7 +292,7 @@ class FeedbackServiceTest {
         // Given
         List<Feedback> feedbacks = Arrays.asList(testFeedback);
         Page<Feedback> page = new PageImpl<>(feedbacks);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testClient));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testClient));
         when(feedbackRepository.findByUser(eq(testClient), any(Pageable.class))).thenReturn(page);
 
         // When
@@ -303,7 +303,7 @@ class FeedbackServiceTest {
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0)).isEqualTo(testFeedback);
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(feedbackRepository).findByUser(eq(testClient), any(Pageable.class));
     }
 

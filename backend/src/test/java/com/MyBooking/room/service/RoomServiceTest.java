@@ -2,12 +2,10 @@ package com.MyBooking.room.service;
 
 import com.MyBooking.room.domain.*;
 import com.MyBooking.room.repository.*;
-import com.MyBooking.reservation.domain.Reservation;
-import com.MyBooking.reservation.domain.ReservationStatus;
-import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,10 +46,10 @@ class RoomServiceTest {
     private RoomStatusUpdateRepository roomStatusUpdateRepository;
     
     @Mock
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
     
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
     
     @InjectMocks
     private RoomService roomService;
@@ -187,8 +185,8 @@ class RoomServiceTest {
         // Given
         Long roomId = 1L;
         when(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                eq(roomId), eq(ReservationStatus.CONFIRMED), any(LocalDate.class))).thenReturn(false);
+        when(reservationLookupPort.hasActiveConfirmedReservation(
+                eq(roomId), any(LocalDate.class))).thenReturn(false);
         when(roomRepository.save(any(Room.class))).thenReturn(testRoom);
         
         // When
@@ -203,8 +201,8 @@ class RoomServiceTest {
     void deleteRoom_WithActiveConfirmedReservations_ShouldThrowBusinessRuleException() {
         Long roomId = 1L;
         when(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                eq(roomId), eq(ReservationStatus.CONFIRMED), any(LocalDate.class))).thenReturn(true);
+        when(reservationLookupPort.hasActiveConfirmedReservation(
+                eq(roomId), any(LocalDate.class))).thenReturn(true);
 
         assertThatThrownBy(() -> roomService.deleteRoom(roomId))
             .isInstanceOf(BusinessRuleException.class)
@@ -223,8 +221,8 @@ class RoomServiceTest {
         LocalDate checkOut = LocalDate.now().plusDays(3);
         
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.countConflictingReservations(roomId, checkIn, checkOut))
-            .thenReturn(0L);
+        when(reservationLookupPort.hasConflictingReservations(roomId, checkIn, checkOut))
+            .thenReturn(false);
         
         // When
         boolean result = roomService.isRoomAvailable(roomId, checkIn, checkOut);
@@ -232,7 +230,7 @@ class RoomServiceTest {
         // Then
         assertThat(result).isTrue();
         verify(roomRepository).findById(roomId);
-        verify(reservationRepository).countConflictingReservations(roomId, checkIn, checkOut);
+        verify(reservationLookupPort).hasConflictingReservations(roomId, checkIn, checkOut);
     }
     
     @Test
@@ -251,7 +249,7 @@ class RoomServiceTest {
         // Then
         assertThat(result).isFalse();
         verify(roomRepository).findById(roomId);
-        verify(reservationRepository, never()).countConflictingReservations(anyLong(), any(), any());
+        verify(reservationLookupPort, never()).hasConflictingReservations(anyLong(), any(), any());
     }
 
     @Test
@@ -263,8 +261,8 @@ class RoomServiceTest {
         LocalDate checkOut = LocalDate.now().plusDays(10);
         
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.countConflictingReservations(roomId, checkIn, checkOut))
-            .thenReturn(0L);
+        when(reservationLookupPort.hasConflictingReservations(roomId, checkIn, checkOut))
+            .thenReturn(false);
         
         // When
         boolean result = roomService.isRoomAvailable(roomId, checkIn, checkOut);
@@ -272,7 +270,7 @@ class RoomServiceTest {
         // Then - Decoupled dynamic availability allows booking
         assertThat(result).isTrue();
         verify(roomRepository).findById(roomId);
-        verify(reservationRepository).countConflictingReservations(roomId, checkIn, checkOut);
+        verify(reservationLookupPort).hasConflictingReservations(roomId, checkIn, checkOut);
     }
     
     @Test
@@ -283,8 +281,8 @@ class RoomServiceTest {
         LocalDate checkOut = LocalDate.now().plusDays(3);
         
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.countConflictingReservations(roomId, checkIn, checkOut))
-            .thenReturn(1L);
+        when(reservationLookupPort.hasConflictingReservations(roomId, checkIn, checkOut))
+            .thenReturn(true);
         
         // When
         boolean result = roomService.isRoomAvailable(roomId, checkIn, checkOut);
@@ -292,7 +290,7 @@ class RoomServiceTest {
         // Then
         assertThat(result).isFalse();
         verify(roomRepository).findById(roomId);
-        verify(reservationRepository).countConflictingReservations(roomId, checkIn, checkOut);
+        verify(reservationLookupPort).hasConflictingReservations(roomId, checkIn, checkOut);
     }
 
     // ========== ROOM STATUS MANAGEMENT TESTS ==========
@@ -371,7 +369,7 @@ class RoomServiceTest {
         
         when(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(testRoom));
         when(roomRepository.save(any(Room.class))).thenReturn(testRoom);
-        when(userRepository.findByEmail("system@hotel.com")).thenReturn(Optional.of(systemUser));
+        when(userIdentityPort.findByEmail("system@hotel.com")).thenReturn(Optional.of(systemUser));
         when(roomStatusUpdateRepository.save(any(RoomStatusUpdate.class))).thenReturn(new RoomStatusUpdate());
         
         // When
@@ -381,7 +379,7 @@ class RoomServiceTest {
         assertThat(result).isNotNull();
         verify(roomRepository).findByIdForUpdate(roomId);
         verify(roomRepository).save(testRoom);
-        verify(userRepository).findByEmail("system@hotel.com");
+        verify(userIdentityPort).findByEmail("system@hotel.com");
         verify(roomStatusUpdateRepository).save(any(RoomStatusUpdate.class));
     }
     
@@ -575,8 +573,8 @@ class RoomServiceTest {
     @Test
     void updateRoom_ToOutOfServiceWithActiveReservations_ShouldThrowBusinessRuleException() {
         when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                eq(1L), eq(ReservationStatus.CONFIRMED), any(LocalDate.class))).thenReturn(true);
+        when(reservationLookupPort.hasActiveConfirmedReservation(
+                eq(1L), any(LocalDate.class))).thenReturn(true);
 
         assertThatThrownBy(() -> roomService.updateRoom(
                 1L, "101", RoomType.SINGLE, new BigDecimal("100.00"), "USD", 2, "Desc", RoomStatus.OUT_OF_SERVICE))
@@ -589,8 +587,8 @@ class RoomServiceTest {
     @Test
     void updateRoomStatus_ToOutOfServiceWithActiveReservations_ShouldThrowBusinessRuleException() {
         when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testRoom));
-        when(reservationRepository.existsByRoomIdAndStatusAndCheckOutGreaterThanEqual(
-                eq(1L), eq(ReservationStatus.CONFIRMED), any(LocalDate.class))).thenReturn(true);
+        when(reservationLookupPort.hasActiveConfirmedReservation(
+                eq(1L), any(LocalDate.class))).thenReturn(true);
 
         assertThatThrownBy(() -> roomService.updateRoomStatus(1L, RoomStatus.OUT_OF_SERVICE, testUser))
             .isInstanceOf(BusinessRuleException.class)

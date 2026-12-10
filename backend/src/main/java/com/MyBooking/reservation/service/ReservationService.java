@@ -12,11 +12,11 @@ import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.reservation.dto.*;
 import com.MyBooking.room.domain.Room;
 import com.MyBooking.room.domain.RoomStatus;
-import com.MyBooking.room.repository.RoomRepository;
+import com.MyBooking.common.port.RoomInventoryPort;
 import com.MyBooking.room.service.RoomService;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.loyalty.service.LoyaltyService;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
@@ -43,10 +43,10 @@ public class ReservationService {
     private ReservationRepository reservationRepository;
     
     @Autowired
-    private RoomRepository roomRepository;
+    private RoomInventoryPort roomInventoryPort;
     
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
     
     @Autowired
     private RoomService roomService;
@@ -66,11 +66,11 @@ public class ReservationService {
         validateReservationInputs(checkIn, checkOut, numberOfGuests, currency);
         
         // Get and validate room with pessimistic write lock to serialize concurrent bookings
-        Room room = roomRepository.findByIdForUpdate(roomId)
+        Room room = roomInventoryPort.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
         
         // Get and validate client
-        User client = userRepository.findById(clientId)
+        User client = userIdentityPort.findById(clientId)
             .orElseThrow(() -> new NotFoundException("Client not found with ID: " + clientId));
         
         // Validate room capacity
@@ -122,7 +122,7 @@ public class ReservationService {
         validateReservationInputs(checkIn, checkOut, numberOfGuests, currency);
 
         // Get and validate room with pessimistic write lock to serialize concurrent bookings
-        Room room = roomRepository.findByIdForUpdate(roomId)
+        Room room = roomInventoryPort.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
 
         // Validate room capacity
@@ -135,7 +135,7 @@ public class ReservationService {
         checkRoomAvailability(roomId, checkIn, checkOut);
 
         // Get and validate client
-        User client = userRepository.findById(clientId)
+        User client = userIdentityPort.findById(clientId)
             .orElseThrow(() -> new NotFoundException("Client not found with ID: " + clientId));
 
         // Calculate base price
@@ -202,7 +202,7 @@ public class ReservationService {
             throw new BusinessRuleException("Number of guests must be at least 1");
         }
         // Get room
-        Room room = roomRepository.findById(roomId)
+        Room room = roomInventoryPort.findById(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
 
         // Calculate base price
@@ -234,7 +234,7 @@ public class ReservationService {
             throw new BusinessRuleException("Number of guests must be at least 1");
         }
         // Get room
-        Room room = roomRepository.findById(roomId)
+        Room room = roomInventoryPort.findById(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
 
         // Calculate base price
@@ -378,7 +378,7 @@ public class ReservationService {
         validateReservationInputs(newCheckIn, newCheckOut, newNumberOfGuests, currency);
 
         // Acquire pessimistic lock on room to serialize concurrent date updates
-        Room room = roomRepository.findByIdForUpdate(reservation.getRoom().getId())
+        Room room = roomInventoryPort.findByIdForUpdate(reservation.getRoom().getId())
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + reservation.getRoom().getId()));
         
         // Validate room capacity and operational status
@@ -454,7 +454,7 @@ public class ReservationService {
         if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
             throw new BusinessRuleException("Check-out date must be after check-in date");
         }
-        Room room = roomRepository.findById(roomId)
+        Room room = roomInventoryPort.findById(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
         if (room.getStatus() == RoomStatus.OUT_OF_SERVICE) {
             return false;
@@ -468,7 +468,7 @@ public class ReservationService {
      */
     @Transactional(readOnly = true)
     public List<Room> getAvailableRooms(LocalDate checkIn, LocalDate checkOut, Integer numberOfGuests) {
-        return roomRepository.findAvailableRooms(checkIn, checkOut, numberOfGuests);
+        return roomInventoryPort.findAvailableRooms(checkIn, checkOut, numberOfGuests);
     }
 
     /**
@@ -641,7 +641,7 @@ public class ReservationService {
      * Create reservation from DTO (Client controller) using UUIDv7 {@code roomPublicId}.
      */
     public ReservationResponseDto createReservation(ReservationCreateRequestDto request, Long clientId) {
-        Room room = roomRepository.findByPublicId(request.getRoomPublicId())
+        Room room = roomInventoryPort.findByPublicId(request.getRoomPublicId())
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Reservation reservation = createReservation(
             room.getId(),
@@ -658,7 +658,7 @@ public class ReservationService {
      * Create reservation with points redemption from DTO (Client controller) using UUIDv7 {@code roomPublicId}.
      */
     public ReservationResponseDto createReservationWithPoints(ReservationCreateRequestDto request, Long clientId) {
-        Room room = roomRepository.findByPublicId(request.getRoomPublicId())
+        Room room = roomInventoryPort.findByPublicId(request.getRoomPublicId())
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Reservation reservation = createReservationWithPoints(
             clientId,
@@ -744,7 +744,7 @@ public class ReservationService {
     public ReservationResponseDto reassignReservationByPublicId(UUID reservationPublicId, UUID newRoomPublicId) {
         Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
-        Room newRoom = roomRepository.findByPublicId(newRoomPublicId)
+        Room newRoom = roomInventoryPort.findByPublicId(newRoomPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return reassignReservation(reservation.getId(), newRoom.getId());
     }
@@ -754,7 +754,7 @@ public class ReservationService {
      */
     @Transactional(readOnly = true)
     public Page<ReservationResponseDto> getReservationsByClientPublicId(UUID clientPublicId, Pageable pageable) {
-        User client = userRepository.findByPublicId(clientPublicId)
+        User client = userIdentityPort.findByPublicId(clientPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return getReservationsByClientId(client.getId(), pageable);
     }
@@ -764,7 +764,7 @@ public class ReservationService {
      */
     @Transactional(readOnly = true)
     public Page<ReservationResponseDto> getReservationsByRoomPublicId(UUID roomPublicId, Pageable pageable) {
-        Room room = roomRepository.findByPublicId(roomPublicId)
+        Room room = roomInventoryPort.findByPublicId(roomPublicId)
             .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return getReservationsByRoomId(room.getId(), pageable);
     }
@@ -787,7 +787,7 @@ public class ReservationService {
     ) {
         Long resolvedClientId = forcedClientId;
         if (resolvedClientId == null && clientPublicId != null) {
-            Optional<User> client = userRepository.findByPublicId(clientPublicId);
+            Optional<User> client = userIdentityPort.findByPublicId(clientPublicId);
             if (client.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -796,7 +796,7 @@ public class ReservationService {
 
         Long resolvedRoomId = null;
         if (roomPublicId != null) {
-            Optional<Room> room = roomRepository.findByPublicId(roomPublicId);
+            Optional<Room> room = roomInventoryPort.findByPublicId(roomPublicId);
             if (room.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -934,7 +934,7 @@ public class ReservationService {
         }
         
         // Validate new room with pessimistic write lock
-        Room newRoom = roomRepository.findByIdForUpdate(newRoomId)
+        Room newRoom = roomInventoryPort.findByIdForUpdate(newRoomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + newRoomId));
         
         // Validate new room capacity and operational status
@@ -1019,7 +1019,7 @@ public class ReservationService {
     @Deprecated(forRemoval = true)
     @Transactional(readOnly = true)
     public Long getUserIdByEmail(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userIdentityPort.findByEmail(email)
             .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
         return user.getId();
     }
