@@ -7,7 +7,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "employee_training")
+@Table(name = "employee_training", schema = "work")
 @IdClass(EmployeeTrainingId.class)
 public class EmployeeTraining {
     

@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "installation")
+@Table(name = "installation", schema = "room")
 @EntityListeners(PublicIdEntityListener.class)
 public class Installation implements PublicIdentifiable {
     

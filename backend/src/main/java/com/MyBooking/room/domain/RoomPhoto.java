@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "room_photo")
+@Table(name = "room_photo", schema = "room")
 @EntityListeners(PublicIdEntityListener.class)
 public class RoomPhoto implements PublicIdentifiable {
     

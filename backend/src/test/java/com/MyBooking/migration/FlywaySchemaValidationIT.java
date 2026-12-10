@@ -44,7 +44,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,34 +80,38 @@ class FlywaySchemaValidationIT {
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }
 
-    private static final List<String> TIER_A_TABLES = List.of(
-            "app_user",
-            "employee",
-            "room",
-            "room_photo",
-            "equipment",
-            "installation",
-            "reservation",
-            "feedback",
-            "feedback_reply",
-            "event",
-            "event_booking",
-            "loyalty_account",
-            "loyalty_transaction",
-            "announcement",
-            "announcement_reply",
-            "employee_task",
-            "leave_request",
-            "shift",
-            "training"
+    private static final List<String> DOMAIN_SCHEMAS = List.of(
+            "auth", "work", "room", "booking", "event", "loyalty", "feedback"
     );
 
-    private static final List<String> TIER_B_TABLES = List.of(
-            "notification_preference",
-            "room_status_update",
-            "employee_training",
-            "event_notification"
-    );
+    private static final Map<String, String> TIER_A_TABLE_SCHEMAS = new LinkedHashMap<>() {{
+        put("app_user", "auth");
+        put("employee", "work");
+        put("room", "room");
+        put("room_photo", "room");
+        put("equipment", "room");
+        put("installation", "room");
+        put("reservation", "booking");
+        put("feedback", "feedback");
+        put("feedback_reply", "feedback");
+        put("event", "event");
+        put("event_booking", "event");
+        put("loyalty_account", "loyalty");
+        put("loyalty_transaction", "loyalty");
+        put("announcement", "work");
+        put("announcement_reply", "work");
+        put("employee_task", "work");
+        put("leave_request", "work");
+        put("shift", "work");
+        put("training", "work");
+    }};
+
+    private static final Map<String, String> TIER_B_TABLE_SCHEMAS = new LinkedHashMap<>() {{
+        put("notification_preference", "auth");
+        put("room_status_update", "room");
+        put("employee_training", "work");
+        put("event_notification", "event");
+    }};
 
     @Autowired
     private Flyway flyway;
@@ -138,40 +144,69 @@ class FlywaySchemaValidationIT {
     private TrainingRepository trainingRepository;
 
     @Test
-    @DisplayName("IDP-T03..T05 / CICD-006: Flyway V1..V12 apply cleanly and Hibernate ddl-auto=validate passes for all 23 entities")
-    void flywayV1ThroughV12_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
+    @DisplayName("IDP-T03..T05 / P4-W1-T01: Flyway V1..V13 apply cleanly across 7 isolated schemas and Hibernate ddl-auto=validate passes for all 23 entities")
+    void flywayV1ThroughV13_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(12);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(13);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
 
-        // Verify all 19 Tier A tables have non-null public_id UUID column and uq_<tbl>_public_id unique index
-        for (String table : TIER_A_TABLES) {
+        // P4-W1-T01: All 7 domain schemas must exist
+        List<String> existingSchemas = jdbcTemplate.queryForList(
+                "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('auth','work','room','booking','event','loyalty','feedback')",
+                String.class);
+        assertThat(existingSchemas).containsExactlyInAnyOrderElementsOf(DOMAIN_SCHEMAS);
+
+        // P4-W1-T01: Zero application tables may remain in public (only flyway_schema_history)
+        List<String> publicTables = jdbcTemplate.queryForList(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
+                String.class);
+        assertThat(publicTables).containsExactly("flyway_schema_history");
+
+        // P4-W1-T01: Join table room_equipment must live in room schema
+        Integer roomEquipmentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'room' AND tablename = 'room_equipment'",
+                Integer.class);
+        assertThat(roomEquipmentCount).isEqualTo(1);
+
+        // Verify all 19 Tier A tables reside in their owning schema with non-null public_id UUID and uq_<tbl>_public_id unique index
+        for (Map.Entry<String, String> entry : TIER_A_TABLE_SCHEMAS.entrySet()) {
+            String table = entry.getKey();
+            String schema = entry.getValue();
+
             Integer colCount = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM information_schema.columns " +
-                    "WHERE table_schema = 'public' AND table_name = ? AND column_name = 'public_id' " +
+                    "WHERE table_schema = ? AND table_name = ? AND column_name = 'public_id' " +
                     "AND data_type = 'uuid' AND is_nullable = 'NO'",
-                    Integer.class, table);
-            assertThat(colCount).as("Tier A table %s must have NOT NULL UUID public_id", table).isEqualTo(1);
+                    Integer.class, schema, table);
+            assertThat(colCount).as("Tier A table %s.%s must have NOT NULL UUID public_id", schema, table).isEqualTo(1);
 
             Integer nullCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM public." + table + " WHERE public_id IS NULL",
+                    "SELECT COUNT(*) FROM " + schema + "." + table + " WHERE public_id IS NULL",
                     Integer.class);
-            assertThat(nullCount).as("Tier A table %s must have 0 NULL public_id rows", table).isZero();
+            assertThat(nullCount).as("Tier A table %s.%s must have 0 NULL public_id rows", schema, table).isZero();
 
             Integer idxCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = ? AND indexname = ?",
-                    Integer.class, table, "uq_" + table + "_public_id");
-            assertThat(idxCount).as("Tier A table %s must have unique index uq_%s_public_id", table, table).isEqualTo(1);
+                    "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = ? AND tablename = ? AND indexname = ?",
+                    Integer.class, schema, table, "uq_" + table + "_public_id");
+            assertThat(idxCount).as("Tier A table %s.%s must have unique index uq_%s_public_id", schema, table, table).isEqualTo(1);
         }
 
-        // Verify all 4 Tier B tables do NOT have a surrogate public_id column
-        for (String table : TIER_B_TABLES) {
+        // Verify all 4 Tier B tables reside in their owning schema and do NOT have a surrogate public_id column
+        for (Map.Entry<String, String> entry : TIER_B_TABLE_SCHEMAS.entrySet()) {
+            String table = entry.getKey();
+            String schema = entry.getValue();
+
+            Integer tblCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_tables WHERE schemaname = ? AND tablename = ?",
+                    Integer.class, schema, table);
+            assertThat(tblCount).as("Tier B table %s.%s must exist in owning schema", schema, table).isEqualTo(1);
+
             Integer colCount = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM information_schema.columns " +
-                    "WHERE table_schema = 'public' AND table_name = ? AND column_name = 'public_id'",
-                    Integer.class, table);
-            assertThat(colCount).as("Tier B table %s must NOT have surrogate public_id", table).isZero();
+                    "WHERE table_schema = ? AND table_name = ? AND column_name = 'public_id'",
+                    Integer.class, schema, table);
+            assertThat(colCount).as("Tier B table %s.%s must NOT have surrogate public_id", schema, table).isZero();
         }
 
         // Verify V6/V7/V8 seed rows were backfilled by V12 pg_temp.gen_uuid_v7 with valid RFC 9562 version 7, variant 2 UUIDs
@@ -240,14 +275,14 @@ class FlywaySchemaValidationIT {
 
         // 3. Asymmetric pair (external_issuer set, external_subject NULL) MUST fail chk_app_user_external_identity_pair
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "INSERT INTO app_user (public_id, first_name, last_name, email, phone, address, birth_date, role, external_issuer, external_subject) " +
+                "INSERT INTO auth.app_user (public_id, first_name, last_name, email, phone, address, birth_date, role, external_issuer, external_subject) " +
                 "VALUES (gen_random_uuid(), 'Half', 'Linked', 'half1@mybooking.local', '+33600000001', 'Addr', '1990-01-01', 'CLIENT', ?, NULL)",
                 issuer
         )).isInstanceOf(DataIntegrityViolationException.class);
 
         // 4. Blank whitespace external_subject MUST fail chk_app_user_external_identity_pair
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "INSERT INTO app_user (public_id, first_name, last_name, email, phone, address, birth_date, role, external_issuer, external_subject) " +
+                "INSERT INTO auth.app_user (public_id, first_name, last_name, email, phone, address, birth_date, role, external_issuer, external_subject) " +
                 "VALUES (gen_random_uuid(), 'Blank', 'Sub', 'half2@mybooking.local', '+33600000002', 'Addr', '1990-01-01', 'CLIENT', ?, '   ')",
                 issuer
         )).isInstanceOf(DataIntegrityViolationException.class);
@@ -307,7 +342,7 @@ class FlywaySchemaValidationIT {
 
         // Duplicate public_id on any Tier A table MUST fail uq_<table>_public_id
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "INSERT INTO training (public_id, title, start_date, end_date) VALUES (?, 'Dup Training', CURRENT_DATE, CURRENT_DATE + 1)",
+                "INSERT INTO work.training (public_id, title, start_date, end_date) VALUES (?, 'Dup Training', CURRENT_DATE, CURRENT_DATE + 1)",
                 training.getPublicId()
         )).isInstanceOf(DataIntegrityViolationException.class);
     }

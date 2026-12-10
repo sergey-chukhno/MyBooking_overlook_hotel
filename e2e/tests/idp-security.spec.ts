@@ -232,7 +232,7 @@ test.describe("Milestone IdP Full-Stack 5-Network Security Suite (T-01 through T
         "-d",
         process.env.DB_NAME || "mybooking",
         "-c",
-        "UPDATE app_user SET external_issuer = NULL, external_subject = NULL WHERE email = 'employee@example.com';",
+        "UPDATE auth.app_user SET external_issuer = NULL, external_subject = NULL WHERE email = 'employee@example.com';",
       ]);
     }
 
@@ -253,7 +253,7 @@ test.describe("Milestone IdP Full-Stack 5-Network Security Suite (T-01 through T
         "-d",
         process.env.DB_NAME || "mybooking",
         "-c",
-        `UPDATE app_user SET external_issuer = '${KC_BASE_URL}/realms/mybooking', external_subject = '00000000-0000-4000-a000-000000000002' WHERE email = 'employee@example.com';`,
+        `UPDATE auth.app_user SET external_issuer = '${KC_BASE_URL}/realms/mybooking', external_subject = '00000000-0000-4000-a000-000000000002' WHERE email = 'employee@example.com';`,
       ]);
       const meAfterLink = await context.request.get(`${BASE_URL}/api/bff/auth/me`);
       expect(meAfterLink.status()).toBe(200);

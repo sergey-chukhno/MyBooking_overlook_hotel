@@ -9,7 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "event_notification")
+@Table(name = "event_notification", schema = "event")
 public class EventNotification {
     
     @Id

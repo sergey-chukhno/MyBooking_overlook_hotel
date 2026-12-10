@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "event_booking")
+@Table(name = "event_booking", schema = "event")
 @EntityListeners(PublicIdEntityListener.class)
 public class EventBooking implements PublicIdentifiable {
     
