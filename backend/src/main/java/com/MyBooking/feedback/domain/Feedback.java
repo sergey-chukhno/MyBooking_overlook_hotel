@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "feedback", 
+@Table(name = "feedback", schema = "feedback", 
        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "reservation_id"}))
 @EntityListeners(PublicIdEntityListener.class)
 public class Feedback implements PublicIdentifiable {

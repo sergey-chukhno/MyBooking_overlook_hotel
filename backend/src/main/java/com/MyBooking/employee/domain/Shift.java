@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "shift")
+@Table(name = "shift", schema = "work")
 @EntityListeners(PublicIdEntityListener.class)
 public class Shift implements PublicIdentifiable {
     

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "announcement_reply")
+@Table(name = "announcement_reply", schema = "work")
 @EntityListeners(PublicIdEntityListener.class)
 public class AnnouncementReply implements PublicIdentifiable {
     

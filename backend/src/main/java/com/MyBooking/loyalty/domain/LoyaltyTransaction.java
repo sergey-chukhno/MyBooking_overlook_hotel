@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "loyalty_transaction")
+@Table(name = "loyalty_transaction", schema = "loyalty")
 @EntityListeners(PublicIdEntityListener.class)
 public class LoyaltyTransaction implements PublicIdentifiable {
 

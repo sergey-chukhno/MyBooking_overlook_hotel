@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(name = "leave_request")
+@Table(name = "leave_request", schema = "work")
 @EntityListeners(PublicIdEntityListener.class)
 public class LeaveRequest implements PublicIdentifiable {
     
