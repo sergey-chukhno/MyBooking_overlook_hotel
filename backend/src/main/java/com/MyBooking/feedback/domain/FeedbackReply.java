@@ -28,7 +28,7 @@ public class FeedbackReply implements PublicIdentifiable {
     private Feedback feedback;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "admin_user_id", nullable = false)
+    @JoinColumn(name = "admin_user_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "Admin user is required")
     private User adminUser;
     

@@ -63,7 +63,7 @@ public class Event implements PublicIdentifiable {
     private String currency;
     
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "installation_id", nullable = false)
+    @JoinColumn(name = "installation_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "Installation is required")
     @JsonIgnore
     private Installation installation;

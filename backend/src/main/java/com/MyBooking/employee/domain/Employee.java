@@ -23,7 +23,7 @@ public class Employee implements PublicIdentifiable {
     private UUID publicId;
     
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "user_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @MapsId
     @NotNull(message = "User is required")
     private User user;

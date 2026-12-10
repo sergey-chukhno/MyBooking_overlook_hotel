@@ -39,7 +39,7 @@ public class LoyaltyTransaction implements PublicIdentifiable {
     private Integer points;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reservation_id")
+    @JoinColumn(name = "reservation_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Reservation reservation;
 
     @CreationTimestamp

@@ -31,7 +31,7 @@ public class RoomStatusUpdate {
     
     @NotNull(message = "Updated by user is required")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "updated_by_user_id", nullable = false)
+    @JoinColumn(name = "updated_by_user_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private User updatedBy;
     
     @Size(max = 500, message = "Notes must not exceed 500 characters")

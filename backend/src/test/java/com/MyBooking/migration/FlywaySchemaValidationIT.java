@@ -144,12 +144,49 @@ class FlywaySchemaValidationIT {
     private TrainingRepository trainingRepository;
 
     @Test
-    @DisplayName("IDP-T03..T05 / P4-W1-T01: Flyway V1..V13 apply cleanly across 7 isolated schemas and Hibernate ddl-auto=validate passes for all 23 entities")
-    void flywayV1ThroughV13_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
+    @DisplayName("IDP-T03..T05 / P4-W1-T01..T02: Flyway V1..V14 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
+    void flywayV1ThroughV14_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(13);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(14);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
+
+        // P4-W1-T02: Zero cross-schema foreign keys may exist across the 7 domain schemas
+        List<String> crossSchemaFks = jdbcTemplate.queryForList(
+                "SELECT src_ns.nspname || '.' || src_tbl.relname || '.' || con.conname || ' -> ' || dst_ns.nspname || '.' || dst_tbl.relname " +
+                "FROM pg_constraint con " +
+                "JOIN pg_class src_tbl ON src_tbl.oid = con.conrelid " +
+                "JOIN pg_namespace src_ns ON src_ns.oid = src_tbl.relnamespace " +
+                "JOIN pg_class dst_tbl ON dst_tbl.oid = con.confrelid " +
+                "JOIN pg_namespace dst_ns ON dst_ns.oid = dst_tbl.relnamespace " +
+                "WHERE con.contype = 'f' " +
+                "  AND src_ns.nspname IN ('auth','work','room','booking','event','loyalty','feedback') " +
+                "  AND dst_ns.nspname IN ('auth','work','room','booking','event','loyalty','feedback') " +
+                "  AND src_ns.nspname <> dst_ns.nspname",
+                String.class);
+        assertThat(crossSchemaFks).as("Zero cross-schema foreign keys allowed after V14").isEmpty();
+
+        // P4-W1-T02: Intra-schema foreign keys must remain strictly intact
+        List<String> intraSchemaFkPairs = jdbcTemplate.queryForList(
+                "SELECT DISTINCT src_ns.nspname || '.' || src_tbl.relname || '->' || dst_ns.nspname || '.' || dst_tbl.relname " +
+                "FROM pg_constraint con " +
+                "JOIN pg_class src_tbl ON src_tbl.oid = con.conrelid " +
+                "JOIN pg_namespace src_ns ON src_ns.oid = src_tbl.relnamespace " +
+                "JOIN pg_class dst_tbl ON dst_tbl.oid = con.confrelid " +
+                "JOIN pg_namespace dst_ns ON dst_ns.oid = dst_tbl.relnamespace " +
+                "WHERE con.contype = 'f' AND src_ns.nspname = dst_ns.nspname",
+                String.class);
+        assertThat(intraSchemaFkPairs).contains(
+                "auth.notification_preference->auth.app_user",
+                "work.announcement_reply->work.announcement",
+                "work.employee_training->work.training",
+                "room.room_photo->room.room",
+                "room.room_status_update->room.room",
+                "event.event_booking->event.event",
+                "event.event_notification->event.event_booking",
+                "loyalty.loyalty_transaction->loyalty.loyalty_account",
+                "feedback.feedback_reply->feedback.feedback"
+        );
 
         // P4-W1-T01: All 7 domain schemas must exist
         List<String> existingSchemas = jdbcTemplate.queryForList(
