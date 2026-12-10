@@ -2,7 +2,7 @@ package com.MyBooking.loyalty.service;
 
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.domain.Role;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.loyalty.domain.LoyaltyAccount;
@@ -12,7 +12,7 @@ import com.MyBooking.loyalty.repository.LoyaltyAccountRepository;
 import com.MyBooking.loyalty.repository.LoyaltyTransactionRepository;
 import com.MyBooking.reservation.domain.Reservation;
 import com.MyBooking.reservation.domain.ReservationStatus;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,10 +46,10 @@ class LoyaltyServiceTest {
     private LoyaltyTransactionRepository loyaltyTransactionRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Mock
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
 
     @InjectMocks
     private LoyaltyService loyaltyService;
@@ -96,7 +96,7 @@ class LoyaltyServiceTest {
     @Test
     void createLoyaltyAccount_WithValidUser_ShouldCreateAccount() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(loyaltyAccountRepository.existsByUserId(1L)).thenReturn(false);
         when(loyaltyAccountRepository.save(any(LoyaltyAccount.class))).thenReturn(testAccount);
 
@@ -108,7 +108,7 @@ class LoyaltyServiceTest {
         assertThat(result.getUser()).isEqualTo(testUser);
         assertThat(result.getBalance()).isEqualTo(1000); // The mock returns testAccount with balance 1000
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(loyaltyAccountRepository).existsByUserId(1L);
         verify(loyaltyAccountRepository).save(any(LoyaltyAccount.class));
     }
@@ -116,21 +116,21 @@ class LoyaltyServiceTest {
     @Test
     void createLoyaltyAccount_WithNonExistentUser_ShouldThrowNotFoundException() {
         // Given
-        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+        when(userIdentityPort.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> loyaltyService.createLoyaltyAccount(999L))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("User not found with ID: 999");
 
-        verify(userRepository).findById(999L);
+        verify(userIdentityPort).findById(999L);
         verify(loyaltyAccountRepository, never()).save(any());
     }
 
     @Test
     void createLoyaltyAccount_WithExistingAccount_ShouldThrowBusinessRuleException() {
         // Given
-        when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(userIdentityPort.findById(1L)).thenReturn(Optional.of(testUser));
         when(loyaltyAccountRepository.existsByUserId(1L)).thenReturn(true);
 
         // When & Then
@@ -138,7 +138,7 @@ class LoyaltyServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Loyalty account already exists for user ID: 1");
 
-        verify(userRepository).findById(1L);
+        verify(userIdentityPort).findById(1L);
         verify(loyaltyAccountRepository).existsByUserId(1L);
         verify(loyaltyAccountRepository, never()).save(any());
     }
@@ -530,7 +530,7 @@ class LoyaltyServiceTest {
     @Test
     void processReservationPoints_WithValidReservation_ShouldEarnPoints() {
         // Given
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.save(any(LoyaltyTransaction.class))).thenReturn(testTransaction);
         when(loyaltyAccountRepository.save(any(LoyaltyAccount.class))).thenReturn(testAccount);
@@ -541,7 +541,7 @@ class LoyaltyServiceTest {
         // Then
         assertThat(result).isNotNull();
 
-        verify(reservationRepository, times(2)).findById(1L); // Called twice: once in processReservationPoints, once in earnPoints
+        verify(reservationLookupPort, times(2)).findById(1L); // Called twice: once in processReservationPoints, once in earnPoints
         verify(loyaltyAccountRepository, times(2)).findByUserIdForUpdate(1L);
         verify(loyaltyTransactionRepository).save(any(LoyaltyTransaction.class));
         verify(loyaltyAccountRepository).save(any(LoyaltyAccount.class));
@@ -550,14 +550,14 @@ class LoyaltyServiceTest {
     @Test
     void processReservationPoints_WithNonExistentReservation_ShouldThrowNotFoundException() {
         // Given
-        when(reservationRepository.findById(999L)).thenReturn(Optional.empty());
+        when(reservationLookupPort.findById(999L)).thenReturn(Optional.empty());
 
         // When & Then
         assertThatThrownBy(() -> loyaltyService.processReservationPoints(999L))
             .isInstanceOf(NotFoundException.class)
             .hasMessageContaining("Reservation not found with ID: 999");
 
-        verify(reservationRepository).findById(999L);
+        verify(reservationLookupPort).findById(999L);
         verify(loyaltyAccountRepository, never()).findByUserId(any());
     }
 
@@ -568,7 +568,7 @@ class LoyaltyServiceTest {
         testAccount.setBalance(1000);
         LoyaltyTransaction refundTx = new LoyaltyTransaction(testAccount, LoyaltyTxType.REFUND, 500, testReservation);
 
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserId(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.save(any(LoyaltyTransaction.class))).thenReturn(refundTx);
         when(loyaltyAccountRepository.save(any(LoyaltyAccount.class))).thenReturn(testAccount);
@@ -582,7 +582,7 @@ class LoyaltyServiceTest {
         assertThat(result.getPoints()).isEqualTo(500);
         assertThat(testAccount.getBalance()).isEqualTo(1500);
 
-        verify(reservationRepository, times(1)).findById(1L);
+        verify(reservationLookupPort, times(1)).findById(1L);
         verify(loyaltyAccountRepository).findByUserId(1L);
         verify(loyaltyTransactionRepository).save(any(LoyaltyTransaction.class));
         verify(loyaltyAccountRepository).save(any(LoyaltyAccount.class));
@@ -599,7 +599,7 @@ class LoyaltyServiceTest {
         // Then
         assertThat(result).isNull();
 
-        verify(reservationRepository, never()).findById(any());
+        verify(reservationLookupPort, never()).findById(any());
         verify(loyaltyAccountRepository, never()).findByUserId(any());
     }
 
@@ -610,7 +610,7 @@ class LoyaltyServiceTest {
         LoyaltyTransaction earnTx = new LoyaltyTransaction(testAccount, LoyaltyTxType.EARN, 200, testReservation);
         LoyaltyTransaction clawbackTx = new LoyaltyTransaction(testAccount, LoyaltyTxType.CLAWBACK, 200, testReservation);
 
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.CLAWBACK, 1L)).thenReturn(false);
         when(loyaltyTransactionRepository.findByTypeAndReservationId(LoyaltyTxType.EARN, 1L))
                 .thenReturn(Collections.singletonList(earnTx));
@@ -638,7 +638,7 @@ class LoyaltyServiceTest {
         LoyaltyTransaction earnTx = new LoyaltyTransaction(testAccount, LoyaltyTxType.EARN, 200, testReservation);
         LoyaltyTransaction clawbackTx = new LoyaltyTransaction(testAccount, LoyaltyTxType.CLAWBACK, 200, testReservation);
 
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.CLAWBACK, 1L)).thenReturn(false);
         when(loyaltyTransactionRepository.findByTypeAndReservationId(LoyaltyTxType.EARN, 1L))
                 .thenReturn(Collections.singletonList(earnTx));
@@ -658,7 +658,7 @@ class LoyaltyServiceTest {
     @Test
     void clawbackReservationPoints_WithoutEarnedPoints_ShouldReturnNull() {
         // Given
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.CLAWBACK, 1L)).thenReturn(false);
         when(loyaltyTransactionRepository.findByTypeAndReservationId(LoyaltyTxType.EARN, 1L))
@@ -677,7 +677,7 @@ class LoyaltyServiceTest {
     @Test
     void clawbackReservationPoints_AlreadyClawedBack_ShouldReturnNull() {
         // Given
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.CLAWBACK, 1L)).thenReturn(true);
 
@@ -725,7 +725,7 @@ class LoyaltyServiceTest {
     @Test
     void refundReservationPoints_WhenAlreadyRefunded_ShouldBeIdempotent() {
         testAccount.setBalance(1000);
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.REFUND, 1L)).thenReturn(true);
 
@@ -740,7 +740,7 @@ class LoyaltyServiceTest {
     @Test
     void processReservationPoints_WhenTotalPriceLessThanOneDollar_ShouldReturnNull() {
         testReservation.setTotalPrice(BigDecimal.ZERO);
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(testReservation));
+        when(reservationLookupPort.findById(1L)).thenReturn(Optional.of(testReservation));
         when(loyaltyAccountRepository.findByUserIdForUpdate(1L)).thenReturn(Optional.of(testAccount));
         when(loyaltyTransactionRepository.existsByTypeAndReservationId(LoyaltyTxType.EARN, 1L)).thenReturn(false);
 

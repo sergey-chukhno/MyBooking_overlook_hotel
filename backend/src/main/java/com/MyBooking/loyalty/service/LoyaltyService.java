@@ -6,7 +6,7 @@
 package com.MyBooking.loyalty.service;
 
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -16,7 +16,7 @@ import com.MyBooking.loyalty.domain.LoyaltyTxType;
 import com.MyBooking.loyalty.repository.LoyaltyAccountRepository;
 import com.MyBooking.loyalty.repository.LoyaltyTransactionRepository;
 import com.MyBooking.reservation.domain.Reservation;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -41,10 +41,10 @@ public class LoyaltyService {
     private LoyaltyTransactionRepository loyaltyTransactionRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private UserIdentityPort userIdentityPort;
 
     @Autowired
-    private ReservationRepository reservationRepository;
+    private ReservationLookupPort reservationLookupPort;
 
     // ========== CORE ACCOUNT MANAGEMENT ==========
 
@@ -53,7 +53,7 @@ public class LoyaltyService {
      */
     public LoyaltyAccount createLoyaltyAccount(Long userId) {
         // Validate user exists
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
             .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
 
         // Check if account already exists
@@ -143,7 +143,7 @@ public class LoyaltyService {
         // Create transaction
         LoyaltyTransaction transaction = new LoyaltyTransaction(account, LoyaltyTxType.EARN, points);
         transaction.setReservation(reservationId != null ? 
-            reservationRepository.findById(reservationId).orElse(null) : null);
+            reservationLookupPort.findById(reservationId).orElse(null) : null);
 
         // Save transaction
         LoyaltyTransaction savedTransaction = loyaltyTransactionRepository.save(transaction);
@@ -370,7 +370,7 @@ public class LoyaltyService {
     private LoyaltyAccount getOrCreateLoyaltyAccount(Long userId) {
         return loyaltyAccountRepository.findByUserId(userId)
             .orElseGet(() -> {
-                userRepository.findByIdForUpdate(userId)
+                userIdentityPort.findByIdForUpdate(userId)
                     .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
                 return loyaltyAccountRepository.findByUserIdForUpdate(userId)
                     .orElseGet(() -> createLoyaltyAccount(userId));
@@ -481,7 +481,7 @@ public class LoyaltyService {
      */
     @Transactional(noRollbackFor = RuntimeException.class)
     public LoyaltyTransaction processReservationPoints(Long reservationId) {
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationLookupPort.findById(reservationId)
             .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + reservationId));
 
         if (reservation.getClient() == null) {
@@ -518,7 +518,7 @@ public class LoyaltyService {
             return null; // No points to refund
         }
 
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationLookupPort.findById(reservationId)
             .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + reservationId));
 
         if (reservation.getClient() == null) {
@@ -548,7 +548,7 @@ public class LoyaltyService {
      * Enforces INV-LOY-001 (non-negative balance) and INV-LOY-002 (symmetrical cancellation clawback).
      */
     public LoyaltyTransaction clawbackReservationPoints(Long reservationId) {
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationLookupPort.findById(reservationId)
             .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + reservationId));
 
         if (reservation.getClient() == null) {
@@ -724,7 +724,7 @@ public class LoyaltyService {
     @Deprecated(forRemoval = true)
     @Transactional(readOnly = true)
     public Long getUserIdByEmail(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userIdentityPort.findByEmail(email)
                 .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
         return user.getId();
     }
@@ -748,7 +748,7 @@ public class LoyaltyService {
 
     @Transactional(readOnly = true)
     public com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto getLoyaltyAccountByUserPublicIdAsDto(UUID userPublicId) {
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         LoyaltyAccount account = loyaltyAccountRepository.findByUserId(user.getId())
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
@@ -765,7 +765,7 @@ public class LoyaltyService {
     @Transactional(readOnly = true)
     public Page<com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto> getTransactionsByUserPublicIdAsDto(
             UUID userPublicId, Pageable pageable) {
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return getTransactionsByUserIdAsDto(user.getId(), pageable);
     }
@@ -773,11 +773,11 @@ public class LoyaltyService {
     @Transactional
     public com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto earnPointsByPublicIdAsDto(
             UUID userPublicId, BigDecimal amount, String reason, UUID reservationPublicId) {
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Long reservationId = null;
         if (reservationPublicId != null) {
-            reservationId = reservationRepository.findByPublicId(reservationPublicId)
+            reservationId = reservationLookupPort.findByPublicId(reservationPublicId)
                     .orElseThrow(HotelSecurityEvaluator::resourceNotFound)
                     .getId();
         }
@@ -790,7 +790,7 @@ public class LoyaltyService {
         if (userPublicId == null) {
             throw new BusinessRuleException("User public ID is required");
         }
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return redeemPointsAsDto(user.getId(), points, reason);
     }

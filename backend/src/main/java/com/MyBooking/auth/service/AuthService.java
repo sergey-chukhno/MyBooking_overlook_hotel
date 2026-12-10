@@ -14,10 +14,8 @@ import com.MyBooking.auth.repository.NotificationPreferenceRepository;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.port.EmployeeDirectoryPort;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
-import com.MyBooking.employee.domain.Employee;
-import com.MyBooking.employee.domain.EmployeeStatus;
-import com.MyBooking.employee.repository.EmployeeRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,7 +41,7 @@ public class AuthService {
     private PasswordEncoder passwordEncoder;
     
     @Autowired
-    private EmployeeRepository employeeRepository;
+    private EmployeeDirectoryPort employeeDirectoryPort;
 
     /**
      * Register a new user with default CLIENT role
@@ -348,7 +346,7 @@ public class AuthService {
         if (!prefs.isEmpty()) {
             notificationPreferenceRepository.deleteAll(prefs);
         }
-        employeeRepository.findByUserId(user.getId()).ifPresent(employeeRepository::delete);
+        employeeDirectoryPort.deleteByUserIdIfPresent(user.getId());
         userRepository.delete(user);
     }
 
@@ -494,17 +492,6 @@ public class AuthService {
      * Create employee record for a user with EMPLOYEE role
      */
     private void createEmployeeRecord(User user) {
-        // Check if employee record already exists
-        if (employeeRepository.existsByUserId(user.getId())) {
-            return; // Employee record already exists
-        }
-        
-        // Create employee record with default values
-        Employee employee = new Employee();
-        employee.setUser(user);
-        employee.setStatus(EmployeeStatus.ACTIVE);
-        employee.setJobTitle("General Employee"); // Default job title
-        
-        employeeRepository.save(employee);
+        employeeDirectoryPort.ensureDefaultEmployeeRecord(user);
     }
 }

@@ -1,7 +1,7 @@
 package com.MyBooking.installation.service;
 
 import com.MyBooking.event.domain.Event;
-import com.MyBooking.event.repository.EventRepository;
+import com.MyBooking.common.port.EventSchedulePort;
 import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
 import com.MyBooking.installation.repository.InstallationRepository;
@@ -33,7 +33,7 @@ class InstallationServiceTest {
     private InstallationRepository installationRepository;
 
     @Mock
-    private EventRepository eventRepository;
+    private EventSchedulePort eventSchedulePort;
 
     @InjectMocks
     private InstallationService installationService;
@@ -156,14 +156,14 @@ class InstallationServiceTest {
         // Given
         Long installationId = 1L;
         when(installationRepository.findByIdForUpdate(installationId)).thenReturn(Optional.of(testInstallation));
-        when(eventRepository.existsByInstallationId(installationId)).thenReturn(false);
+        when(eventSchedulePort.existsByInstallationId(installationId)).thenReturn(false);
 
         // When
         installationService.deleteInstallation(installationId);
 
         // Then
         verify(installationRepository).findByIdForUpdate(installationId);
-        verify(eventRepository).existsByInstallationId(installationId);
+        verify(eventSchedulePort).existsByInstallationId(installationId);
         verify(installationRepository).delete(testInstallation);
     }
 
@@ -172,7 +172,7 @@ class InstallationServiceTest {
         // Given
         Long installationId = 1L;
         when(installationRepository.findByIdForUpdate(installationId)).thenReturn(Optional.of(testInstallation));
-        when(eventRepository.existsByInstallationId(installationId)).thenReturn(true);
+        when(eventSchedulePort.existsByInstallationId(installationId)).thenReturn(true);
 
         // When & Then
         assertThatThrownBy(() -> installationService.deleteInstallation(installationId))
@@ -236,7 +236,7 @@ class InstallationServiceTest {
         LocalDateTime endDateTime = LocalDateTime.of(2024, 6, 16, 12, 0);
 
         when(installationRepository.findByIdWithoutEvents(installationId)).thenReturn(Optional.of(testInstallation));
-        when(eventRepository.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime)).thenReturn(false);
+        when(eventSchedulePort.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime)).thenReturn(false);
 
         // When
         boolean result = installationService.isInstallationAvailable(installationId, startDateTime, endDateTime);
@@ -244,7 +244,7 @@ class InstallationServiceTest {
         // Then
         assertThat(result).isTrue();
         verify(installationRepository).findByIdWithoutEvents(installationId);
-        verify(eventRepository).existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
+        verify(eventSchedulePort).existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
     }
 
     @Test
@@ -255,7 +255,7 @@ class InstallationServiceTest {
         LocalDateTime endDateTime = LocalDateTime.of(2024, 6, 15, 12, 0);
 
         when(installationRepository.findByIdWithoutEvents(installationId)).thenReturn(Optional.of(testInstallation));
-        when(eventRepository.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime)).thenReturn(true);
+        when(eventSchedulePort.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime)).thenReturn(true);
 
         // When
         boolean result = installationService.isInstallationAvailable(installationId, startDateTime, endDateTime);
@@ -263,7 +263,7 @@ class InstallationServiceTest {
         // Then
         assertThat(result).isFalse();
         verify(installationRepository).findByIdWithoutEvents(installationId);
-        verify(eventRepository).existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
+        verify(eventSchedulePort).existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
     }
 
     @Test

@@ -5,9 +5,8 @@ import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.repository.NotificationPreferenceRepository;
 import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.LoyaltyAccountPort;
 import com.MyBooking.common.security.AccountLinkConflictException;
-import com.MyBooking.loyalty.domain.LoyaltyAccount;
-import com.MyBooking.loyalty.repository.LoyaltyAccountRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -32,16 +31,16 @@ public class IdentityProvisioningService {
     private static final Logger log = LoggerFactory.getLogger(IdentityProvisioningService.class);
 
     private final UserRepository userRepository;
-    private final LoyaltyAccountRepository loyaltyAccountRepository;
+    private final LoyaltyAccountPort loyaltyAccountPort;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
 
     public IdentityProvisioningService(
             UserRepository userRepository,
-            LoyaltyAccountRepository loyaltyAccountRepository,
+            LoyaltyAccountPort loyaltyAccountPort,
             NotificationPreferenceRepository notificationPreferenceRepository
     ) {
         this.userRepository = userRepository;
-        this.loyaltyAccountRepository = loyaltyAccountRepository;
+        this.loyaltyAccountPort = loyaltyAccountPort;
         this.notificationPreferenceRepository = notificationPreferenceRepository;
     }
 
@@ -96,9 +95,7 @@ public class IdentityProvisioningService {
         // (JwtAuthenticationConverter) recovers by re-reading (iss, sub) in a fresh query.
         User saved = userRepository.saveAndFlush(newClient);
 
-        if (loyaltyAccountRepository.findByUserId(saved.getId()).isEmpty()) {
-            loyaltyAccountRepository.saveAndFlush(new LoyaltyAccount(saved, 0));
-        }
+        loyaltyAccountPort.ensureLoyaltyAccountExists(saved);
         notificationPreferenceRepository.save(new NotificationPreference(saved, "RESERVATION", true, false, true));
         notificationPreferenceRepository.save(new NotificationPreference(saved, "FEEDBACK", true, false, true));
 

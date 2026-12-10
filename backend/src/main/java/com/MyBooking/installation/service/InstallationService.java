@@ -1,7 +1,6 @@
 package com.MyBooking.installation.service;
 
-import com.MyBooking.event.domain.Event;
-import com.MyBooking.event.repository.EventRepository;
+import com.MyBooking.common.port.EventSchedulePort;
 import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
 import com.MyBooking.installation.dto.InstallationResponseDto;
@@ -26,12 +25,12 @@ import java.util.stream.Collectors;
 public class InstallationService {
 
     private final InstallationRepository installationRepository;
-    private final EventRepository eventRepository;
+    private final EventSchedulePort eventSchedulePort;
 
     @Autowired
-    public InstallationService(InstallationRepository installationRepository, EventRepository eventRepository) {
+    public InstallationService(InstallationRepository installationRepository, EventSchedulePort eventSchedulePort) {
         this.installationRepository = installationRepository;
-        this.eventRepository = eventRepository;
+        this.eventSchedulePort = eventSchedulePort;
     }
 
     // ==================== INSTALLATION MANAGEMENT ====================
@@ -67,10 +66,7 @@ public class InstallationService {
         }
 
         // Prevent shrinking capacity below existing upcoming events on this installation
-        boolean hasLargerUpcomingEvent = eventRepository.findByInstallationId(installationId).stream()
-            .anyMatch(e -> e.getEndAt() != null && e.getEndAt().isAfter(LocalDateTime.now())
-                && e.getCapacity() != null && e.getCapacity() > capacity);
-        if (hasLargerUpcomingEvent) {
+        if (eventSchedulePort.hasUpcomingEventExceedingCapacity(installationId, LocalDateTime.now(), capacity)) {
             throw new BusinessRuleException("Cannot reduce installation capacity below existing upcoming event capacity");
         }
 
@@ -91,7 +87,7 @@ public class InstallationService {
                 .orElseThrow(() -> new NotFoundException("Installation not found with ID: " + installationId));
         
         // Check if installation has any events (serialized via pessimistic lock on Installation)
-        if (eventRepository.existsByInstallationId(installationId)) {
+        if (eventSchedulePort.existsByInstallationId(installationId)) {
             throw new BusinessRuleException("Cannot delete installation with existing events. Delete events first.");
         }
         
@@ -138,7 +134,7 @@ public class InstallationService {
             throw new BusinessRuleException("Event end time must be after start time");
         }
         getInstallationById(installationId);
-        return !eventRepository.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
+        return !eventSchedulePort.existsOverlappingEventForInstallation(installationId, startDateTime, endDateTime);
     }
 
     @Transactional(readOnly = true)

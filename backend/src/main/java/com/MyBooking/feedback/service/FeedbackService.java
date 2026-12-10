@@ -6,10 +6,10 @@ import com.MyBooking.feedback.repository.FeedbackRepository;
 import com.MyBooking.feedback.repository.FeedbackReplyRepository;
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.reservation.domain.Reservation;
 import com.MyBooking.reservation.domain.ReservationStatus;
-import com.MyBooking.reservation.repository.ReservationRepository;
+import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
@@ -30,28 +30,28 @@ public class FeedbackService {
 
     private final FeedbackRepository feedbackRepository;
     private final FeedbackReplyRepository feedbackReplyRepository;
-    private final UserRepository userRepository;
-    private final ReservationRepository reservationRepository;
+    private final UserIdentityPort userIdentityPort;
+    private final ReservationLookupPort reservationLookupPort;
 
     @Autowired
     public FeedbackService(FeedbackRepository feedbackRepository,
                           FeedbackReplyRepository feedbackReplyRepository,
-                          UserRepository userRepository,
-                          ReservationRepository reservationRepository) {
+                          UserIdentityPort userIdentityPort,
+                          ReservationLookupPort reservationLookupPort) {
         this.feedbackRepository = feedbackRepository;
         this.feedbackReplyRepository = feedbackReplyRepository;
-        this.userRepository = userRepository;
-        this.reservationRepository = reservationRepository;
+        this.userIdentityPort = userIdentityPort;
+        this.reservationLookupPort = reservationLookupPort;
     }
 
     // ==================== FEEDBACK MANAGEMENT ====================
 
     @Transactional
     public Feedback createFeedback(Long userId, Long reservationId, Integer rating, String comment) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationLookupPort.findById(reservationId)
                 .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + reservationId));
 
         // Validate business rules
@@ -113,14 +113,14 @@ public class FeedbackService {
 
     @Transactional(readOnly = true)
     public Page<Feedback> getFeedbacksByUser(Long userId, Pageable pageable) {
-        User user = userRepository.findById(userId)
+        User user = userIdentityPort.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
         return feedbackRepository.findByUser(user, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Feedback> getFeedbacksByReservation(Long reservationId, Pageable pageable) {
-        Reservation reservation = reservationRepository.findById(reservationId)
+        Reservation reservation = reservationLookupPort.findById(reservationId)
                 .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + reservationId));
         return feedbackRepository.findByReservation(reservation, pageable);
     }
@@ -185,7 +185,7 @@ public class FeedbackService {
     @Transactional
     public FeedbackReply addReply(Long feedbackId, Long adminUserId, String message) {
         Feedback feedback = getFeedbackById(feedbackId);
-        User adminUser = userRepository.findById(adminUserId)
+        User adminUser = userIdentityPort.findById(adminUserId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + adminUserId));
 
         // Validate admin role
@@ -233,7 +233,7 @@ public class FeedbackService {
 
     @Transactional(readOnly = true)
     public Page<FeedbackReply> getRepliesByAdmin(Long adminUserId, Pageable pageable) {
-        User adminUser = userRepository.findById(adminUserId)
+        User adminUser = userIdentityPort.findById(adminUserId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + adminUserId));
 
         if (adminUser.getRole() != Role.ADMIN) {
@@ -411,13 +411,13 @@ public class FeedbackService {
             Pageable pageable,
             boolean includeAuthorIdentity) {
         if (criteria.getUserPublicId() != null) {
-            Optional<User> user = userRepository.findByPublicId(criteria.getUserPublicId());
+            Optional<User> user = userIdentityPort.findByPublicId(criteria.getUserPublicId());
             if (user.isEmpty()) {
                 return Page.empty(pageable);
             }
             return mapFeedbackPageToDto(feedbackRepository.findByUserId(user.get().getId(), pageable), includeAuthorIdentity);
         } else if (criteria.getReservationPublicId() != null) {
-            Optional<Reservation> reservation = reservationRepository.findByPublicId(criteria.getReservationPublicId());
+            Optional<Reservation> reservation = reservationLookupPort.findByPublicId(criteria.getReservationPublicId());
             if (reservation.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -543,7 +543,7 @@ public class FeedbackService {
     @Deprecated(forRemoval = true)
     @Transactional(readOnly = true)
     public Long getUserIdByEmail(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userIdentityPort.findByEmail(email)
                 .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
         return user.getId();
     }
@@ -556,7 +556,7 @@ public class FeedbackService {
             UUID reservationPublicId,
             Integer rating,
             String comment) {
-        Reservation reservation = reservationRepository.findByPublicIdAndClientId(reservationPublicId, userId)
+        Reservation reservation = reservationLookupPort.findByPublicIdAndClientId(reservationPublicId, userId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Feedback feedback = createFeedback(userId, reservation.getId(), rating, comment);
         return convertToFeedbackResponseDto(feedback, false);
@@ -609,7 +609,7 @@ public class FeedbackService {
     public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> getFeedbacksByUserPublicIdAsDto(
             UUID userPublicId,
             Pageable pageable) {
-        User user = userRepository.findByPublicId(userPublicId)
+        User user = userIdentityPort.findByPublicId(userPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return mapFeedbackPageToDto(feedbackRepository.findByUserId(user.getId(), pageable), true);
     }
@@ -619,7 +619,7 @@ public class FeedbackService {
             UUID reservationPublicId,
             Pageable pageable,
             boolean includeAuthorIdentity) {
-        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+        Reservation reservation = reservationLookupPort.findByPublicId(reservationPublicId)
                 .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         return mapFeedbackPageToDto(feedbackRepository.findByReservationId(reservation.getId(), pageable), includeAuthorIdentity);
     }
