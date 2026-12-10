@@ -46,17 +46,18 @@ Wave 2: Multi-Property Tenancy, Granular Hospitality RBAC, MFA/Passkeys & Struct
    └─ Structured JSON Logging (Logback JSON + BFF JSON) with X-Request-Id MDC correlation
    │
    ▼
-Wave 3: Frontend Audit, Formal Dual-Mode Design System & Mobile-First Client PWA
+Wave 3: Frontend Audit, Formal Dual-Mode Design System, BFF API Composition & Mobile-First Client PWA
    ├─ Full frontend correctness, performance, accessibility & security audit
+   ├─ BFF API Composition endpoints (e.g., /api/bff/dashboard/* parallel server-side aggregation)
    ├─ Dual-Mode Design System (shared tokens + Radix/Tailwind primitives for Next.js & Tauri v2)
    └─ Mobile-First responsive client booking flow + PWA manifest/service-worker hygiene
    │
    ▼
-Wave 4: 7-Domain Enterprise Hospitality Features (V16+, Per-Feature Spec -> Backend + Paired UI)
+Wave 4: 7-Domain Enterprise Hospitality Features + Enterprise Security & Reference Caching (V16+, Per-Feature Spec -> Backend + Paired UI)
    ├─ 4A. room      : Multi-Property Hierarchy, Connecting Rooms/Virtual Suites, ABS Attributes,
    │                  7-State Operational Room Machine (VD/VC/INS/OC/OD/OOO/OOS), Rich Media
    ├─ 4B. booking   : Rate Plans & Cancellation Policies, Guest Folio & Split-Folio Ledger,
-   │                  Digital Pre-Check-In / Express Check-Out, Group Blocks & Waitlist
+   │                  Idempotency-Key Protection, Digital Pre-Check-In / Express Check-Out, Group Blocks & Waitlist
    ├─ 4C. event     : Full BEO (6 Seating Layouts), Setup/Teardown Turnaround Buffers,
    │                  Catering & AV Equipment Packages + BEO Summary Export
    ├─ 4D. work      : Housekeeping Room Credits & Auto-Dispatch Board, SOP Checklists & Proof,
@@ -65,8 +66,12 @@ Wave 4: 7-Domain Enterprise Hospitality Features (V16+, Per-Feature Spec -> Back
    │                  (auto-dispatches P1 task when score <= 3), Response SLA & Moderation
    ├─ 4F. loyalty   : Multi-Tier Status Engine (SILVER/GOLD/PLATINUM/DIAMOND), Perks & Multipliers,
    │                  Promotions, Expiry & Points+Cash Redemption Ledger
-   └─ 4G. analytics : USALI Executive Intelligence (ADR, RevPAR, TRevPAR, Occupancy, Pace/Pickup,
-                      Housekeeping Completion %, NPS Trend)
+   ├─ 4G. analytics : USALI Executive Intelligence (ADR, RevPAR, TRevPAR, Occupancy, Pace/Pickup,
+   │                  Housekeeping Completion %, NPS Trend)
+   └─ 4H. enterprise: Tamper-Evident Append-Only Security Audit Trail (SHA-256 hash-chained per property +
+                      /admin/audit Auditor Dashboard), Role-Based PII Field-Level Masking (GDPR),
+                      Active Session & Device Revocation UI, and Lightweight Read-Through Reference Cache
+                      (@Cacheable/@CacheEvict for low-churn catalogs — strictly isolated from bff-redis)
    │
    ▼
 Wave 5: Merise Docs (MCD/MLD/MPD), Full Verification & Phase 4 Sign-Off
@@ -81,6 +86,6 @@ Wave 5: Merise Docs (MCD/MLD/MPD), Full Verification & Phase 4 Sign-Off
 2. **Per-Feature Specification Before Coding (Wave 4):** Every hospitality feature in Wave 4 is discussed and specified individually (business rules, edge cases, concurrency locks, DB schema, UUIDv7 DTOs, role permissions, and paired UI screen) before implementation starts.
 3. **Zero Security Regressions:** Every Phase 4 PR must keep `ci-required-gate` green, register any new API prefix in `frontend/lib/bff/proxy-allowlist.ts`, keep zero `localStorage` tokens, preserve UUIDv7 external contracts, and maintain `V1`–`V16+` PostgreSQL `16.6-alpine` `ddl-auto: validate` parity.
 4. **Explicitly Deferred Beyond Phase 4:**
-   - **Phase 4.5 (Next Milestone):** Rust + Tauri v2 Staff/Admin Desktop Workstation.
-   - **Phase 5 / 9 / 15:** Dedicated SIEM stack (Loki/OpenSearch), Audit/Logging microservice, Kafka/Payment Sagas, and Native Mobile Client App (`mybooking-mobile`).
+   - **Phase 4.5 (Next Milestone):** Rust + Tauri v2 Staff/Admin Desktop Workstation + Step-Up MFA (`acr_values` / `max_age` `< 5 min` fresh MFA for high-risk actions).
+   - **Phase 5–15:** Transactional Outbox (Phase 5), Resilience4j Circuit Breakers/Bulkheads (Phase 6), Go Edge Gateway Rate Limiting + API Composition + CQRS Redis Bitset Cache (Phase 7), SPIFFE/SPIRE mTLS + Vault Dynamic Secrets + Step-Up MFA on `identity-service` (Phase 8), Kafka/Payment Sagas + Native Mobile Client App (Phase 9), ClickHouse OLAP Materialized-View Cache & Audit Archival (Phase 10), and Grafana Loki/OpenSearch/Prometheus SIEM Stack + Cosign/SLSA/Kyverno (Phase 15).
    - **`CICD-013`–`CICD-016`:** `ghcr.io` promotion, Cosign/SLSA, Vault OIDC CD, and PITR drills (awaiting `OD-08`/`OD-09`).
