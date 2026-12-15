@@ -57,7 +57,7 @@ public class Announcement implements PublicIdentifiable {
     private Department targetDepartment = Department.ALL;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "target_role", length = 16)
+    @Column(name = "target_role", length = 32)
     private Role targetRole;
     
     
