@@ -79,7 +79,71 @@
       {
         "id": "role-admin",
         "name": "ROLE_ADMIN",
-        "description": "Hotel platform administrator role",
+        "description": "Legacy hotel platform administrator alias (maps to ROLE_SUPER_ADMIN)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-housekeeping",
+        "name": "ROLE_HOUSEKEEPING",
+        "description": "Property-scoped housekeeping operations (room cleaning status, housekeeping tasks, shifts)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-maintenance",
+        "name": "ROLE_MAINTENANCE",
+        "description": "Property-scoped engineering & maintenance (OOO/OOS rooms, equipment, maintenance tasks)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-front-desk",
+        "name": "ROLE_FRONT_DESK",
+        "description": "Property-scoped front desk & reception (check-in/out, guest reservations, feedback)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-event-coordinator",
+        "name": "ROLE_EVENT_COORDINATOR",
+        "description": "Property-scoped events & banquet coordinator (installations, events, BEOs, event bookings)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-revenue-manager",
+        "name": "ROLE_REVENUE_MANAGER",
+        "description": "Property-scoped revenue management (room pricing, rate plans, loyalty promotions, analytics)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-property-manager",
+        "name": "ROLE_PROPERTY_MANAGER",
+        "description": "Property-scoped general manager (full operational management of assigned property)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-super-admin",
+        "name": "ROLE_SUPER_ADMIN",
+        "description": "Global platform administrator across all properties",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "mybooking-realm"
+      },
+      {
+        "id": "role-auditor",
+        "name": "ROLE_AUDITOR",
+        "description": "Cross-property strictly read-only compliance auditor (zero mutations allowed)",
         "composite": false,
         "clientRole": false,
         "containerId": "mybooking-realm"

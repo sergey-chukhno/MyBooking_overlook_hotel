@@ -53,7 +53,8 @@ public class TenantContextResolver {
     }
 
     public Set<Long> resolveAssignedPropertyIds(User user) {
-        if (user == null || user.getRole() == null || user.getRole() == Role.CLIENT) {
+        if (user == null || user.getRole() == null
+                || user.getRole() == Role.CLIENT || user.getRole() == Role.GUEST) {
             return Set.of();
         }
 
@@ -61,7 +62,7 @@ public class TenantContextResolver {
                 ? propertyDirectoryPort.findAllActivePropertyIds()
                 : Set.of();
 
-        if (user.getRole() == Role.ADMIN) {
+        if (user.getRole().hasCrossPropertyReadAccess()) {
             return activePropertyIds.isEmpty() ? Set.of(defaultPropertyId) : Set.copyOf(activePropertyIds);
         }
 

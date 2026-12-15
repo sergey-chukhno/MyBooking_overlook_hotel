@@ -74,7 +74,7 @@ public class User implements PublicIdentifiable {
 
     @NotNull(message = "Role is required")
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
+    @Column(name = "role", nullable = false, length = 32)
     private Role role;
     
     @CreationTimestamp

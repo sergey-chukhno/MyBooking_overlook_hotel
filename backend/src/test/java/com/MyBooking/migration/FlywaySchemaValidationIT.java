@@ -146,12 +146,23 @@ class FlywaySchemaValidationIT {
     private TrainingRepository trainingRepository;
 
     @Test
-    @DisplayName("IDP-T03..T05 / P4-W1..W2-T01: Flyway V1..V15 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
-    void flywayV1ThroughV15_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
+    @DisplayName("IDP-T03..T05 / P4-W1..W2-T02: Flyway V1..V16 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
+    void flywayV1ThroughV16_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(15);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(16);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
+
+        // P4-W2-T02: auth.app_user.role accepts all 10 granular roles (VARCHAR(32)) and rejects invalid roles
+        User eventCoord = userRepository.saveAndFlush(new User(
+                "Event", "Coord", "event.coord.v16@mybooking.local", null,
+                "+33612340001", "Paris", LocalDate.of(1992, 1, 1), Role.EVENT_COORDINATOR));
+        assertThat(eventCoord.getRole()).isEqualTo(Role.EVENT_COORDINATOR);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO auth.app_user (public_id, first_name, last_name, email, phone, address, birth_date, role) " +
+                "VALUES (gen_random_uuid(), 'Bad', 'Role', 'bad.role@mybooking.local', '+33612340002', 'Addr', '1990-01-01', 'UNKNOWN_ROLE')"
+        )).isInstanceOf(DataIntegrityViolationException.class);
 
         // P4-W2-T01: Default flagship property OVLK-01 (id = 1) must be seeded in room.property
         Integer defaultPropCount = jdbcTemplate.queryForObject(

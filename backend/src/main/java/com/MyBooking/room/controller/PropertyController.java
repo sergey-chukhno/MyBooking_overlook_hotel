@@ -29,7 +29,7 @@ public class PropertyController {
     }
 
     @GetMapping("/all")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<List<PropertyResponseDto>> getAllProperties() {
         return ResponseEntity.ok(propertyService.getAllProperties());
     }
@@ -40,13 +40,13 @@ public class PropertyController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<PropertyResponseDto> createProperty(@Valid @RequestBody PropertyRequestDto request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(propertyService.createProperty(request));
     }
 
     @PutMapping("/{publicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<PropertyResponseDto> updateProperty(
             @PathVariable UUID publicId,
             @Valid @RequestBody PropertyRequestDto request
@@ -55,7 +55,7 @@ public class PropertyController {
     }
 
     @PostMapping("/{publicId}/assignments")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<Void> assignStaffToProperty(
             @PathVariable UUID publicId,
             @Valid @RequestBody PropertyAssignmentRequestDto request
@@ -65,7 +65,7 @@ public class PropertyController {
     }
 
     @DeleteMapping("/{publicId}/assignments/{userPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<Void> removeStaffFromProperty(
             @PathVariable UUID publicId,
             @PathVariable UUID userPublicId

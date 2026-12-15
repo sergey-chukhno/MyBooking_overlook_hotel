@@ -59,6 +59,66 @@
         "default-roles-mybooking",
         "ROLE_CLIENT"
       ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000004",
+      "username": "housekeeping@example.com",
+      "email": "housekeeping@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Housekeeping",
+      "lastName": "Staff",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_HOUSEKEEPING"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000005",
+      "username": "frontdesk@example.com",
+      "email": "frontdesk@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "FrontDesk",
+      "lastName": "Agent",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_FRONT_DESK"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000006",
+      "username": "auditor@example.com",
+      "email": "auditor@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Compliance",
+      "lastName": "Auditor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_AUDITOR"
+      ]
     }
   ]
 }

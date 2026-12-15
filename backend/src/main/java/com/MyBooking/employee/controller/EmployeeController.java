@@ -25,7 +25,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/employee")
-@PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+@PreAuthorize("hasAnyRole('EMPLOYEE', 'HOUSEKEEPING', 'MAINTENANCE', 'FRONT_DESK', 'EVENT_COORDINATOR', 'REVENUE_MANAGER', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
 public class EmployeeController {
 
     @Autowired

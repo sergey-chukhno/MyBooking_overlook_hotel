@@ -31,19 +31,19 @@ public class AdminFeedbackController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getAllFeedbacks(Pageable pageable) {
         return ResponseEntity.ok(feedbackService.getAllFeedbacksAsDto(pageable));
     }
 
     @GetMapping("/{feedbackPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<FeedbackResponseDto> getFeedbackByPublicId(@PathVariable UUID feedbackPublicId) {
         return ResponseEntity.ok(feedbackService.getFeedbackByPublicIdAsDto(feedbackPublicId, true));
     }
 
     @PutMapping("/{feedbackPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication)")
     public ResponseEntity<FeedbackResponseDto> updateFeedback(
             @PathVariable UUID feedbackPublicId,
             @Valid @RequestBody UpdateFeedbackRequestDto request) {
@@ -53,14 +53,14 @@ public class AdminFeedbackController {
     }
 
     @DeleteMapping("/{feedbackPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication)")
     public ResponseEntity<Void> deleteFeedback(@PathVariable UUID feedbackPublicId) {
         feedbackService.deleteFeedbackByPublicId(feedbackPublicId, null);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/search")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> searchAllFeedbacks(
             @ModelAttribute FeedbackSearchCriteriaDto criteria,
             Pageable pageable) {
@@ -68,7 +68,7 @@ public class AdminFeedbackController {
     }
 
     @GetMapping("/user/{userPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksByUser(
             @PathVariable UUID userPublicId,
             Pageable pageable) {
@@ -76,7 +76,7 @@ public class AdminFeedbackController {
     }
 
     @GetMapping("/reservation/{reservationPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksByReservation(
             @PathVariable UUID reservationPublicId,
             Pageable pageable) {
@@ -85,37 +85,37 @@ public class AdminFeedbackController {
     }
 
     @GetMapping("/statistics")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<FeedbackStatisticsDto> getFeedbackStatistics() {
         return ResponseEntity.ok(feedbackService.getFeedbackStatistics());
     }
 
     @GetMapping("/high-rated")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getHighRatedFeedbacks(Pageable pageable) {
         return ResponseEntity.ok(feedbackService.getHighRatedFeedbacksAsDto(pageable));
     }
 
     @GetMapping("/low-rated")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getLowRatedFeedbacks(Pageable pageable) {
         return ResponseEntity.ok(feedbackService.getLowRatedFeedbacksAsDto(pageable));
     }
 
     @GetMapping("/with-comments")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksWithComments(Pageable pageable) {
         return ResponseEntity.ok(feedbackService.getFeedbacksWithCommentsAsDto(pageable));
     }
 
     @GetMapping("/without-comments")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksWithoutComments(Pageable pageable) {
         return ResponseEntity.ok(feedbackService.getFeedbacksWithoutCommentsAsDto(pageable));
     }
 
     @GetMapping("/recent")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageFeedback(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
     public ResponseEntity<Page<FeedbackResponseDto>> getRecentFeedbacks(
             @RequestParam(defaultValue = "7") int days,
             Pageable pageable) {

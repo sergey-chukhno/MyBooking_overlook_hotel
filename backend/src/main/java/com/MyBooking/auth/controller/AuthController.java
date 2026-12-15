@@ -43,7 +43,7 @@ public class AuthController {
      * {@code department}, and {@code enabled} status.
      */
     @GetMapping("/me")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<UserResponseDto> getMe(@AuthenticationPrincipal UserPrincipal principal) {
         User user = authService.getUserById(principal.getId());
         return ResponseEntity.ok(UserResponseDto.from(user, principal.getDepartment()));
@@ -53,7 +53,7 @@ public class AuthController {
      * Get authenticated caller profile.
      */
     @GetMapping("/profile")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<UserResponseDto> getProfile(@AuthenticationPrincipal UserPrincipal principal) {
         User user = authService.getUserById(principal.getId());
         return ResponseEntity.ok(UserResponseDto.from(user, principal.getDepartment()));
@@ -64,7 +64,7 @@ public class AuthController {
      * (blocks mass assignment of {@code id}, {@code publicId}, {@code email}, {@code role}, {@code enabled}).
      */
     @PutMapping("/profile")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<UserResponseDto> updateProfile(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody ClientProfileUpdateDto request) {
@@ -84,7 +84,7 @@ public class AuthController {
      * scoped by {@code (userPublicId, notificationType)} with zero internal {@code BIGINT id}.
      */
     @GetMapping("/notification-preferences")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<NotificationPreferenceResponseDto>> getNotificationPreferences(
             @AuthenticationPrincipal UserPrincipal principal) {
         List<NotificationPreferenceResponseDto> preferences = authService
@@ -99,7 +99,7 @@ public class AuthController {
      * Update caller notification preference.
      */
     @PutMapping("/notification-preferences")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<NotificationPreferenceResponseDto> updateNotificationPreference(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody NotificationPreferenceUpdateDto request) {
@@ -117,7 +117,7 @@ public class AuthController {
      * Get all users (Admin only) as sanitized {@link UserResponseDto} list.
      */
     @GetMapping("/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canReadAdminData(authentication)")
     public ResponseEntity<List<UserResponseDto>> getAllUsers() {
         List<UserResponseDto> users = authService.getAllUsers()
             .stream()
@@ -130,7 +130,7 @@ public class AuthController {
      * Get users by role (Admin only) as sanitized {@link UserResponseDto} list.
      */
     @GetMapping("/users/role/{role}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canReadAdminData(authentication)")
     public ResponseEntity<List<UserResponseDto>> getUsersByRole(@PathVariable Role role) {
         List<UserResponseDto> users = authService.getUsersByRole(role)
             .stream()
@@ -143,7 +143,7 @@ public class AuthController {
      * Provision a federated domain user without storing domain passwords (Admin only).
      */
     @PostMapping("/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<UserResponseDto> createUser(@Valid @RequestBody AdminUserCreateDto request) {
         User createdUser = authService.createFederatedUser(
             request.getEmail(),
@@ -164,7 +164,7 @@ public class AuthController {
      * Get user by UUIDv7 {@code publicId} (Admin only).
      */
     @GetMapping("/users/{publicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canReadAdminData(authentication)")
     public ResponseEntity<UserResponseDto> getUserByPublicId(@PathVariable UUID publicId) {
         User user = authService.getUserByPublicId(publicId);
         return ResponseEntity.ok(UserResponseDto.from(user));
@@ -174,7 +174,7 @@ public class AuthController {
      * Update user by UUIDv7 {@code publicId} using narrow {@link AdminUserUpdateDto} (Admin only).
      */
     @PutMapping("/users/{publicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<UserResponseDto> updateUser(
             @PathVariable UUID publicId,
             @Valid @RequestBody AdminUserUpdateDto request) {
@@ -196,7 +196,7 @@ public class AuthController {
      * Delete user by UUIDv7 {@code publicId} (Admin only).
      */
     @DeleteMapping("/users/{publicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isSuperAdmin(authentication)")
     public ResponseEntity<Void> deleteUser(@PathVariable UUID publicId) {
         authService.deleteUserByPublicId(publicId);
         return ResponseEntity.noContent().build();
@@ -206,7 +206,7 @@ public class AuthController {
      * Logout user (stateless acknowledgement; full RP/back-channel logout lives in Next.js BFF).
      */
     @PostMapping("/logout")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal != null) {
             authService.logoutUser(principal.getEmail());
