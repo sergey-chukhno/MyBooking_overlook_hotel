@@ -62,7 +62,7 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 04.5 (Pulled Forward): Rust + Tauri v2 Staff/Admin Desktop Workstation
 * **Objective**: Decouple Staff & Admin operations from the client web portal into a native Rust + Tauri v2 Desktop Workstation immediately after Phase 4 locks the hospitality APIs and shared Dual-Mode Design System (reusing 100% of Phase 4 React Design System components via Tauri v2 WebView and Keycloak native PKCE).
-* **Scope**: Tauri v2 desktop shell (macOS/Windows/Linux), role-adaptive staff workspaces (Front Desk, Housekeeping, Maintenance, Events/BEO, Revenue/Management, Auditor), native OIDC PKCE login + Step-Up MFA (`acr_values` / `max_age` fresh auth for high-risk actions), desktop packaging. *(Hardware keycard encoder & encrypted offline SQLite cache remain in Phase 14.)*
+* **Scope**: Tauri v2 desktop shell (macOS/Windows/Linux), role-adaptive staff workspaces (Front Desk, Housekeeping, Maintenance, Events/BEO, Revenue/Management, Auditor), native OIDC PKCE login + **Step-Up MFA LoA 2 (`acr_values=loa-2` / `max_age=300`)** gating for high-risk operations (financial reports, security audit logs, employee creation/role changes/inter-hotel transfers, unmasked guest PII, refunds/property config, and high-value client loyalty redemptions), desktop packaging. *(Hardware keycard encoder & encrypted offline SQLite cache remain in Phase 14.)*
 * **Deliverables**: Standalone Staff/Admin desktop workstation application, ADR-0004 desktop addendum.
 * **Dependencies**: Phase 04.
 
@@ -86,7 +86,7 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 08: Identity Domain Service Extraction & SPIFFE/SPIRE Workload Identity
 * **Objective**: Extract `identity-service` as an autonomous domain service managing user profiles, hotel assignments, and authorization attributes, deploying SPIFFE/SPIRE service identities for inter-service mTLS.
-* **Scope**: Microservice #2 (`identity-service`), profile management, tenant authorization attribute resolver, Step-Up MFA enforcement & centralized session revocation, HashiCorp Vault dynamic DB credentials, SPIFFE/SPIRE mTLS configuration.
+* **Scope**: Microservice #2 (`identity-service`), profile management, tenant authorization attribute resolver, **Step-Up MFA LoA 2 enforcement (`acr` + `auth_time <= 300s` per the `idp-operations.md` §6.4 matrix)** & centralized session/device revocation, HashiCorp Vault dynamic DB credentials, SPIFFE/SPIRE mTLS configuration.
 * **Deliverables**: Autonomous identity domain service, SPIFFE workload attestation, inter-service mTLS contracts.
 * **Dependencies**: Phase 07.
 
@@ -98,13 +98,13 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 
 ### PHASE 10: Database-per-Service Migration & Analytics Service in Go
 * **Objective**: Isolate database instances completely per service and deploy `analytics-service` in Go streaming Kafka events into ClickHouse using micro-batching and scheduled rollup jobs (02:00 AM Night Audit, hourly Pacing & Pickup, Comp-Set MPI/ARI/RGI indexing).
-* **Scope**: Microservice #11 (`analytics-service`), Go micro-batch consumer, ClickHouse OLAP schema & materialized views, cron rollup workers, database network segmentation.
-* **Deliverables**: Sub-second RevPAR/ADR aggregations across 10M rows, automated Night Audit snapshots, ADR-0014.
+* **Scope**: Microservice #11 (`analytics-service`), Go micro-batch consumer, ClickHouse OLAP schema & materialized views, cron rollup workers, database network segmentation, and **Encrypted & Digitally Signed Report/Document Vault** (SSE-KMS per-property encrypted object storage for financial reports, guest manifests, BEOs, and internal hotel documentation; authorized download gateway enforcing RBAC + tenancy + Step-Up MFA `LoA 2` + audit logging; dynamic per-user/timestamp PDF watermarking; and **mandatory cryptographic PDF digital signatures** + `X-Document-SHA256` tamper verification).
+* **Deliverables**: Sub-second RevPAR/ADR aggregations across 10M rows, automated Night Audit snapshots, SSE-KMS encrypted + dynamically watermarked + digitally signed report/document export pipeline, ADR-0014.
 * **Dependencies**: Phase 09.
 
 ### PHASE 11: AI Agent Platform & Deterministic Policy Guard Layer
 * **Objective**: Build sandboxed AI Agent Gateway with prompt-injection defense, RBAC authorization tool layers, and AI Feedback Sentiment Analysis with operational auto-triage (dispatching P1 EmployeeTasks for negative stays).
-* **Scope**: AI Model Gateway, RAG vector store (pgvector/Redis), deterministic policy checker, human-in-the-loop approval, NLP feedback triage pipeline.
+* **Scope**: AI Model Gateway, RAG vector store (pgvector/Redis) respecting property-scoped RBAC and SSE-KMS encrypted internal hotel documentation boundaries, deterministic policy checker, human-in-the-loop approval, NLP feedback triage pipeline.
 * **Deliverables**: AI guest concierge, AI operational copilot, automated feedback sentiment triage, ADR-0010.
 * **Dependencies**: Phase 10.
 

@@ -266,7 +266,26 @@ lint_realm() {
     ([.clients[] | select(.clientId == "mybooking-service-worker" or .clientId == "mybooking-mobile") | .enabled] | all(. == false))
   ' "${target_realm}" >/dev/null || fail "Deferred clients (mybooking-service-worker, mybooking-mobile) must have enabled=false in Milestone IdP"
 
-  # 10. Validate dev-only users fixture if provided
+  # 10. TOTP MFA, WebAuthn/Passkeys, Recovery Codes & Conditional MFA Browser Flow (P4-W2-T04)
+  jq -e '
+    .browserFlow == "mybooking-browser-mfa" and
+    .otpPolicyType == "totp" and
+    .otpPolicyAlgorithm == "HmacSHA256" and
+    .otpPolicyDigits == 6 and
+    .otpPolicyPeriod == 30 and
+    .otpPolicyCodeReusable == false and
+    (.webAuthnPolicyRpEntityName | length > 0) and
+    (.webAuthnPolicySignatureAlgorithms | contains(["ES256", "RS256"])) and
+    .webAuthnPolicyUserVerificationRequirement == "preferred" and
+    .webAuthnPolicyAvoidSameAuthenticatorRegister == true and
+    (.webAuthnPolicyPasswordlessSignatureAlgorithms | contains(["ES256", "RS256"])) and
+    .webAuthnPolicyPasswordlessRequireResidentKey == "Yes" and
+    .webAuthnPolicyPasswordlessUserVerificationRequirement == "preferred" and
+    ([.requiredActions[] | select(.enabled == true) | .alias] | contains(["CONFIGURE_TOTP", "webauthn-register", "webauthn-register-passwordless", "recovery-authn-codes-action"])) and
+    ([.authenticationFlows[].alias] | contains(["mybooking-browser-mfa", "mybooking-browser-forms", "mybooking-mfa-conditional"]))
+  ' "${target_realm}" >/dev/null || fail "Realm MFA/WebAuthn/Recovery Codes policy (HmacSHA256 TOTP, ES256/RS256 Passkeys, mybooking-browser-mfa flow, required actions) violated in ${target_realm}"
+
+  # 11. Validate dev-only users fixture if provided
   if [[ -n "${target_dev_users}" && -f "${target_dev_users}" ]]; then
     jq -e '(.users | length >= 3) and ([.users[].credentials[].value] | all(. == "${KC_DEV_SEED_PASSWORD}"))' "${target_dev_users}" >/dev/null \
       || fail "Dev users fixture (${target_dev_users}) must parameterize credentials via \${KC_DEV_SEED_PASSWORD}"
@@ -317,9 +336,17 @@ run_negative_self_tests() {
   local bad_compose_net="${tmp_dir}/bad-compose-net.yml"
   awk '{print} /- backend_db_net/{print "      - bff_idp_net"}' "${COMPOSE_FILE}" > "${bad_compose_net}"
   if "${BASH_SOURCE[0]}" --compose "${bad_compose_net}" >/dev/null 2>&1; then
-    fail "Self-test 5 failed: cross-network violation on bff_idp_net was NOT rejected"
+    fail "Self-test 5 failed: 5-network isolation violation on bff_idp_net was NOT rejected"
   fi
   pass "Negative Self-Test 5: 5-network isolation violation rejected as expected"
+
+  # Negative Test 6: weakening TOTP algorithm to HmacSHA1 in realm JSON must fail
+  local bad_realm_mfa="${tmp_dir}/bad-realm-mfa.json"
+  jq '.otpPolicyAlgorithm = "HmacSHA1"' "${REALM_FILE}" > "${bad_realm_mfa}"
+  if "${BASH_SOURCE[0]}" --realm "${bad_realm_mfa}" >/dev/null 2>&1; then
+    fail "Self-test 6 failed: weakened otpPolicyAlgorithm=HmacSHA1 was NOT rejected"
+  fi
+  pass "Negative Self-Test 6: weakened otpPolicyAlgorithm=HmacSHA1 rejected as expected"
 }
 
 lint_compose "${COMPOSE_FILE}"
