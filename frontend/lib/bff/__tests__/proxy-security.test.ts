@@ -18,9 +18,9 @@ import {
 const APP_ORIGIN = "https://app.mybooking.example";
 const BACKEND_ORIGIN = new URL("http://backend:8080");
 
-describe("proxy-allowlist (anti-SSRF & 21-prefix contract)", () => {
-  it("contains exactly 21 allowlisted prefixes across all 18 backend controllers", () => {
-    expect(BFF_PROXY_ALLOWLIST).toHaveLength(21);
+describe("proxy-allowlist (anti-SSRF & 22-prefix contract)", () => {
+  it("contains exactly 22 allowlisted prefixes across all 19 backend controllers", () => {
+    expect(BFF_PROXY_ALLOWLIST).toHaveLength(22);
   });
 
   it("allows valid allowlisted paths and preserves query parameters against fixed backend origin", () => {

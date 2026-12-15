@@ -87,6 +87,7 @@ class FlywaySchemaValidationIT {
     private static final Map<String, String> TIER_A_TABLE_SCHEMAS = new LinkedHashMap<>() {{
         put("app_user", "auth");
         put("employee", "work");
+        put("property", "room");
         put("room", "room");
         put("room_photo", "room");
         put("equipment", "room");
@@ -110,6 +111,7 @@ class FlywaySchemaValidationIT {
         put("notification_preference", "auth");
         put("room_status_update", "room");
         put("employee_training", "work");
+        put("employee_property_assignment", "work");
         put("event_notification", "event");
     }};
 
@@ -144,12 +146,18 @@ class FlywaySchemaValidationIT {
     private TrainingRepository trainingRepository;
 
     @Test
-    @DisplayName("IDP-T03..T05 / P4-W1-T01..T02: Flyway V1..V14 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
-    void flywayV1ThroughV14_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
+    @DisplayName("IDP-T03..T05 / P4-W1..W2-T01: Flyway V1..V15 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
+    void flywayV1ThroughV15_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(14);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(15);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
+
+        // P4-W2-T01: Default flagship property OVLK-01 (id = 1) must be seeded in room.property
+        Integer defaultPropCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM room.property WHERE id = 1 AND code = 'OVLK-01' AND active = TRUE",
+                Integer.class);
+        assertThat(defaultPropCount).isEqualTo(1);
 
         // P4-W1-T02: Zero cross-schema foreign keys may exist across the 7 domain schemas
         List<String> crossSchemaFks = jdbcTemplate.queryForList(
