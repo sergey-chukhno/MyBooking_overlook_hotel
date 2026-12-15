@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -74,6 +75,8 @@ public class SecurityConfig {
             .cors(cors -> {})
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/properties").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/properties/{publicId:[0-9a-fA-F\\-]{36}}").permitAll()
                 .requestMatchers("/api/rooms/**").permitAll()
                 .requestMatchers("/api/events/**").permitAll()
                 .requestMatchers("/api/announcements/**").permitAll()

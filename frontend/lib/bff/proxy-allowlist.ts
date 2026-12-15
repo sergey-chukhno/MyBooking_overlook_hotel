@@ -21,7 +21,8 @@ export const BFF_PROXY_ALLOWLIST: readonly ProxyRouteRule[] = Object.freeze([
   { prefix: "/api/auth/notification-preferences", methods: ["GET", "PUT"] },
   { prefix: "/api/auth/users", methods: ["GET", "POST", "PUT", "DELETE"] },
 
-  // 17 domain controller prefixes
+  // 18 domain controller prefixes
+  { prefix: "/api/properties", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/rooms", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/installations", methods: ["GET"] },
   { prefix: "/api/client/reservations", methods: ["GET", "POST", "PUT", "DELETE"] },
