@@ -10,7 +10,9 @@ import {
   buildClientResponseHeaders,
   buildUpstreamRequestHeaders,
   readBoundedRequestBody,
+  sanitizeRequestId,
 } from "@/lib/bff/proxy-headers";
+import { logBffEvent } from "@/lib/bff/logger";
 import { BffRedisUnavailableError, getRedisClient } from "@/lib/bff/redis";
 import { ensureFreshSession } from "@/lib/bff/refresh-mutex";
 import { getSession, type LoadedSession } from "@/lib/bff/session-store";
@@ -74,6 +76,8 @@ export async function handleBffProxyRequest(
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.upstreamTimeoutMs ?? PROXY_UPSTREAM_RESPONSE_TIMEOUT_MS;
   const method = request.method.toUpperCase();
+  const startedAt = Date.now();
+  const initialRequestId = sanitizeRequestId(request.headers.get("x-request-id"));
 
   // 1. Anti-SSRF path normalization + 21-prefix + HTTP-method allowlist
   const routeCheck = resolveAllowedUpstreamUrl({
@@ -130,6 +134,14 @@ export async function handleBffProxyRequest(
       sid: session.sid,
     });
     if (!csrfCheck.ok) {
+      logBffEvent("warn", "bff_proxy_rejected", {
+        requestId: initialRequestId,
+        method,
+        path: routeCheck.upstreamUrl.pathname,
+        status: csrfCheck.status,
+        code: csrfCheck.code,
+        durationMs: Date.now() - startedAt,
+      });
       return jsonError(csrfCheck.status, csrfCheck.code);
     }
 
@@ -166,10 +178,17 @@ export async function handleBffProxyRequest(
       timeoutMs,
     });
   } catch (err) {
-    if (isTimeoutError(err)) {
-      return jsonError(504, "UPSTREAM_TIMEOUT");
-    }
-    return jsonError(502, "UPSTREAM_UNAVAILABLE");
+    const status = isTimeoutError(err) ? 504 : 502;
+    const code = isTimeoutError(err) ? "UPSTREAM_TIMEOUT" : "UPSTREAM_UNAVAILABLE";
+    logBffEvent("error", "bff_proxy_upstream_error", {
+      requestId: initialRequestId,
+      method,
+      path: routeCheck.upstreamUrl.pathname,
+      status,
+      code,
+      durationMs: Date.now() - startedAt,
+    });
+    return jsonError(status, code);
   }
 
   // 7. Single downstream 401 retry after forced mutex refresh for authenticated sessions
@@ -214,6 +233,13 @@ export async function handleBffProxyRequest(
 
   // Preserve 204/304 empty-body responses cleanly
   const status = upstreamResult.response.status;
+  logBffEvent(status >= 500 ? "error" : "info", "bff_proxy_completed", {
+    requestId: upstreamResult.requestId,
+    method,
+    path: routeCheck.upstreamUrl.pathname,
+    status,
+    durationMs: Date.now() - startedAt,
+  });
   if (status === 204 || status === 304) {
     return new NextResponse(null, { status, headers: clientHeaders });
   }

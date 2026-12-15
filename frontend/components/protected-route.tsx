@@ -4,7 +4,7 @@ import { useAuth, useIsClient, useIsEmployee, useIsAdmin, type UserRole } from '
 import { useRouter } from 'next/navigation'
 import { useEffect, ReactNode } from 'react'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
-import { getRoleLabel, normalizeRoleForDisplay } from '@/lib/rbac'
+import { getDefaultWorkspacePath, getRoleLabel, normalizeRoleForDisplay } from '@/lib/rbac'
 
 // Protected route props
 interface ProtectedRouteProps {
@@ -54,10 +54,10 @@ function Unauthorized({ requiredRole, fallbackPath }: { requiredRole?: string; f
               }
             </p>
             <button
-              onClick={() => router.push('/login')}
+              onClick={() => router.push(fallbackPath || '/login')}
               className="bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-colors"
             >
-              Go to Login
+              {fallbackPath && fallbackPath !== '/login' ? 'Go to My Workspace' : 'Go to Login'}
             </button>
           </div>
         </div>
@@ -100,7 +100,9 @@ export function ProtectedRoute({
         normalizeRoleForDisplay(user?.role) === normalizeRoleForDisplay(requiredRole))
 
     if (!hasRequiredRole) {
-      return <Unauthorized requiredRole={requiredRole} fallbackPath={fallbackPath} />
+      const workspaceFallback =
+        fallbackPath === '/login' ? getDefaultWorkspacePath(user?.role) : fallbackPath
+      return <Unauthorized requiredRole={requiredRole} fallbackPath={workspaceFallback} />
     }
   }
 

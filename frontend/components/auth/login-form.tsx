@@ -1,7 +1,9 @@
 "use client"
 
-import { useSearchParams } from "next/navigation"
+import { useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/components/auth-provider"
+import { getDefaultWorkspacePath } from "@/lib/rbac"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -12,9 +14,16 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
-  const { login, register, isLoading } = useAuth()
+  const { user, isAuthenticated, login, register, isLoading } = useAuth()
+  const router = useRouter()
   const searchParams = useSearchParams()
   const authError = searchParams?.get("error")
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && user) {
+      router.replace(getDefaultWorkspacePath(user.role))
+    }
+  }, [isLoading, isAuthenticated, user, router])
 
   return (
     <Card className="w-full max-w-md mx-auto">
