@@ -27,13 +27,19 @@ import { useAuth } from "@/components/auth-provider"
 import { useState, useEffect } from "react"
 import { loyaltyApi } from "@/lib/api"
 import type { LoyaltyAccount } from "@/lib/api"
+import {
+  canAccessAdminConsole,
+  canAccessEmployeeConsole,
+  isClientRole,
+} from "@/lib/rbac"
 
 export function Navigation() {
   const router = useRouter()
   const pathname = usePathname()
   const { user, logout, isLoading, isAuthenticated } = useAuth()
-  const isAdmin = user?.role === 'ADMIN'
-  const isEmployee = user?.role === 'EMPLOYEE'
+  const isAdmin = canAccessAdminConsole(user?.role)
+  const isEmployee = canAccessEmployeeConsole(user?.role)
+  const isClient = isClientRole(user?.role)
   const [loyaltyAccount, setLoyaltyAccount] = useState<LoyaltyAccount | null>(null)
   const [loyaltyLoading, setLoyaltyLoading] = useState(false)
 
@@ -44,19 +50,10 @@ export function Navigation() {
   // Fetch loyalty points for clients
   useEffect(() => {
     const fetchLoyaltyPoints = async () => {
-      console.log('fetchLoyaltyPoints called:', {
-        user: !!user,
-        userRole: user?.role,
-        isAuthenticated,
-        shouldFetch: user && user.role === 'CLIENT' && isAuthenticated
-      })
-      
-      if (user && user.role === 'CLIENT' && isAuthenticated) {
-        console.log('Fetching loyalty points...')
+      if (user && isClient && isAuthenticated) {
         setLoyaltyLoading(true)
         try {
           const account = await loyaltyApi.getAccount()
-          console.log('Loyalty account fetched:', account)
           setLoyaltyAccount(account)
         } catch (error) {
           console.error('Failed to fetch loyalty points:', error)
@@ -64,8 +61,6 @@ export function Navigation() {
         } finally {
           setLoyaltyLoading(false)
         }
-      } else {
-        console.log('Not fetching loyalty points - conditions not met')
       }
     }
 
@@ -73,12 +68,15 @@ export function Navigation() {
     if (isAuthenticated && !isLoading) {
       fetchLoyaltyPoints()
     }
-  }, [user, isAuthenticated, isLoading])
+  }, [user, isClient, isAuthenticated, isLoading])
 
   const navItems = [
     { href: "/rooms", label: "Rooms", icon: CalendarDays },
     { href: "/events", label: "Events", icon: PartyPopper },
     ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: LayoutDashboard }] : []),
+    ...(!isAdmin && isEmployee
+      ? [{ href: "/employee/dashboard", label: "Staff Portal", icon: LayoutDashboard }]
+      : []),
   ]
 
   return (

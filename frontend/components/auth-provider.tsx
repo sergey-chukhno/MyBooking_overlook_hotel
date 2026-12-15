@@ -2,8 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
 import { setCsrfToken } from "@/lib/csrf-memory"
+import { setActivePropertyId } from "@/lib/property-memory"
+import type { PropertySummary } from "@/lib/api"
+import {
+  canAccessAdminConsole,
+  canAccessEmployeeConsole,
+  canSwitchProperties,
+  isClientRole,
+  normalizeRoleForDisplay,
+  type UserRole,
+} from "@/lib/rbac"
 
-export type UserRole = "CLIENT" | "EMPLOYEE" | "ADMIN"
+export type { UserRole }
 
 export interface AuthUser {
   publicId: string
@@ -26,6 +36,9 @@ export interface AuthUser {
 interface AuthContextType {
   user: AuthUser | null
   csrfToken: string | null
+  properties: PropertySummary[]
+  activePropertyPublicId: string | null
+  setActivePropertyPublicId: (publicId: string | null) => void
   isLoading: boolean
   isAuthenticated: boolean
   login: (returnTo?: string) => void
@@ -39,12 +52,22 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [csrfToken, setLocalCsrfToken] = useState<string | null>(null)
+  const [properties, setProperties] = useState<PropertySummary[]>([])
+  const [activePropertyPublicId, setActivePropertyPublicIdState] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+
+  const setActivePropertyPublicId = useCallback((publicId: string | null) => {
+    setActivePropertyPublicIdState(publicId)
+    setActivePropertyId(publicId)
+  }, [])
 
   const clearAuthState = useCallback(() => {
     setUser(null)
     setLocalCsrfToken(null)
     setCsrfToken(null)
+    setProperties([])
+    setActivePropertyPublicIdState(null)
+    setActivePropertyId(null)
   }, [])
 
   const refreshAuth = useCallback(async () => {
@@ -87,6 +110,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const profile = (await meRes.json()) as AuthUser
       setUser(profile)
+
+      if (canSwitchProperties(profile.role)) {
+        try {
+          const propsRes = await fetch("/api/bff/properties", {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+          })
+          if (propsRes.ok) {
+            const loadedProps = (await propsRes.json()) as PropertySummary[]
+            const activeList = Array.isArray(loadedProps)
+              ? loadedProps.filter((p) => p.active !== false)
+              : []
+            setProperties(activeList)
+            if (activeList.length > 0) {
+              setActivePropertyPublicIdState((prev) => {
+                const next =
+                  prev && activeList.some((p) => p.publicId === prev)
+                    ? prev
+                    : activeList[0].publicId
+                setActivePropertyId(next)
+                return next
+              })
+            }
+          }
+        } catch {
+          // Non-fatal: property switcher remains hidden if properties fail to load
+        }
+      } else {
+        setProperties([])
+        setActivePropertyPublicId(null)
+      }
     } catch {
       clearAuthState()
     } finally {
@@ -139,6 +194,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         csrfToken,
+        properties,
+        activePropertyPublicId,
+        setActivePropertyPublicId,
         isLoading,
         isAuthenticated: !!user,
         login,
@@ -162,17 +220,26 @@ export function useAuth(): AuthContextType {
 
 export function useHasRole(role: UserRole): boolean {
   const { user, isAuthenticated } = useAuth()
-  return isAuthenticated && user?.role === role
+  if (!isAuthenticated || !user) {
+    return false
+  }
+  return (
+    user.role === role ||
+    normalizeRoleForDisplay(user.role) === normalizeRoleForDisplay(role)
+  )
 }
 
 export function useIsClient(): boolean {
-  return useHasRole("CLIENT")
+  const { user, isAuthenticated } = useAuth()
+  return isAuthenticated && isClientRole(user?.role)
 }
 
 export function useIsEmployee(): boolean {
-  return useHasRole("EMPLOYEE")
+  const { user, isAuthenticated } = useAuth()
+  return isAuthenticated && canAccessEmployeeConsole(user?.role)
 }
 
 export function useIsAdmin(): boolean {
-  return useHasRole("ADMIN")
+  const { user, isAuthenticated } = useAuth()
+  return isAuthenticated && canAccessAdminConsole(user?.role)
 }

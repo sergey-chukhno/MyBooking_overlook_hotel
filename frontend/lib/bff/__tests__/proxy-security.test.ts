@@ -12,6 +12,7 @@ import {
   buildClientResponseHeaders,
   buildUpstreamRequestHeaders,
   readBoundedRequestBody,
+  sanitizePropertyId,
   sanitizeRequestId,
 } from "@/lib/bff/proxy-headers";
 
@@ -168,6 +169,36 @@ describe("proxy-headers & 64 KB body cap", () => {
     expect(sanitizeRequestId("req_valid_12345")).toBe("req_valid_12345");
     expect(sanitizeRequestId("bad\r\nid")).not.toBe("bad\r\nid");
     expect(sanitizeRequestId("short")).not.toBe("short");
+  });
+
+  it("validates X-Property-Id as UUID or positive integer and strips invalid or CRLF values", () => {
+    const validUuid = "01950000-0000-7000-8000-000000000001";
+    expect(sanitizePropertyId(validUuid)).toBe(validUuid);
+    expect(sanitizePropertyId(`  ${validUuid}  `)).toBe(validUuid);
+    expect(sanitizePropertyId("1")).toBe("1");
+    expect(sanitizePropertyId("42")).toBe("42");
+
+    expect(sanitizePropertyId("0")).toBeNull();
+    expect(sanitizePropertyId("-5")).toBeNull();
+    expect(sanitizePropertyId("1\r\nX-Injected: evil")).toBeNull();
+    expect(sanitizePropertyId("../../etc/passwd")).toBeNull();
+    expect(sanitizePropertyId("not-a-uuid")).toBeNull();
+    expect(sanitizePropertyId("")).toBeNull();
+    expect(sanitizePropertyId(null)).toBeNull();
+
+    const validIncoming = new Headers({ "x-property-id": validUuid });
+    const { headers: validHeaders } = buildUpstreamRequestHeaders({
+      incomingHeaders: validIncoming,
+      accessToken: "tok",
+    });
+    expect(validHeaders.get("x-property-id")).toBe(validUuid);
+
+    const invalidIncoming = new Headers({ "x-property-id": "bad; DROP TABLE room.property" });
+    const { headers: strippedHeaders } = buildUpstreamRequestHeaders({
+      incomingHeaders: invalidIncoming,
+      accessToken: "tok",
+    });
+    expect(strippedHeaders.get("x-property-id")).toBeNull();
   });
 
   it("strips upstream Set-Cookie and forces Cache-Control: no-store on client responses", () => {

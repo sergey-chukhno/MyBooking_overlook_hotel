@@ -1,14 +1,15 @@
 "use client"
 
-import { useAuth, useIsClient, useIsEmployee, useIsAdmin } from '@/components/auth-provider'
+import { useAuth, useIsClient, useIsEmployee, useIsAdmin, type UserRole } from '@/components/auth-provider'
 import { useRouter } from 'next/navigation'
 import { useEffect, ReactNode } from 'react'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
+import { getRoleLabel, normalizeRoleForDisplay } from '@/lib/rbac'
 
 // Protected route props
 interface ProtectedRouteProps {
   children: ReactNode
-  requiredRole?: 'CLIENT' | 'EMPLOYEE' | 'ADMIN'
+  requiredRole?: UserRole
   fallbackPath?: string
   showLoading?: boolean
 }
@@ -48,7 +49,7 @@ function Unauthorized({ requiredRole, fallbackPath }: { requiredRole?: string; f
             <h1 className="text-2xl font-bold text-foreground mb-2">Access Denied</h1>
             <p className="text-muted-foreground mb-4">
               {requiredRole 
-                ? `This page requires ${requiredRole} access.`
+                ? `This page requires ${getRoleLabel(requiredRole)} access.`
                 : 'You need to be logged in to access this page.'
               }
             </p>
@@ -72,7 +73,7 @@ export function ProtectedRoute({
   fallbackPath = '/login',
   showLoading = true 
 }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { user, isAuthenticated, isLoading } = useAuth()
   const isClient = useIsClient()
   const isEmployee = useIsEmployee()
   const isAdmin = useIsAdmin()
@@ -89,10 +90,14 @@ export function ProtectedRoute({
 
   // Check role-based access
   if (requiredRole) {
-    const hasRequiredRole = 
+    const hasRequiredRole =
       (requiredRole === 'CLIENT' && isClient) ||
       (requiredRole === 'EMPLOYEE' && isEmployee) ||
-      (requiredRole === 'ADMIN' && isAdmin)
+      (requiredRole === 'ADMIN' && isAdmin) ||
+      (requiredRole !== 'CLIENT' &&
+        requiredRole !== 'EMPLOYEE' &&
+        requiredRole !== 'ADMIN' &&
+        normalizeRoleForDisplay(user?.role) === normalizeRoleForDisplay(requiredRole))
 
     if (!hasRequiredRole) {
       return <Unauthorized requiredRole={requiredRole} fallbackPath={fallbackPath} />
@@ -131,7 +136,7 @@ export function AdminRoute({ children, fallbackPath }: { children: ReactNode; fa
 // Higher-order component for protecting pages
 export function withAuth<T extends object>(
   Component: React.ComponentType<T>,
-  requiredRole?: 'CLIENT' | 'EMPLOYEE' | 'ADMIN'
+  requiredRole?: UserRole
 ) {
   return function AuthenticatedComponent(props: T) {
     return (
