@@ -1,8 +1,8 @@
 # MyBooking — Milestone IdP Operational Security Runbook
 
 - **Document ID:** `RUNBOOK-IDP-001`
-- **Card Reference:** `IDP-T14` (Gate 5 — Operational Readiness)
-- **Applies To:** Keycloak `26.4.0`, Next.js OIDC BFF (`mybooking-bff`), Redis `7.4.1` (`bff-redis`), Spring Boot `3.5.7` Resource Server (`mybooking-backend`), PostgreSQL `16.6-alpine` (`keycloak-db` & `app-db`)
+- **Card Reference:** `IDP-T14` (Gate 5 — Operational Readiness), `P4-W2-T04` (MFA & Passkeys)
+- **Applies To:** Keycloak `26.5.6`, Next.js `16.5.1` OIDC BFF (`mybooking-bff`), Redis `7.4.1` (`bff-redis`), Spring Boot `4.1.3` / Java `25` Resource Server (`mybooking-backend`), PostgreSQL `16.6-alpine` (`keycloak-db` & `app-db`)
 - **Security Baselines:** `SEC-STD-001`, `ADR-0003`, `ADR-0004`, `ADR-0016`, `ADR-0017`, `ADR-0021`, `docs/security/milestone-idp-threat-model.md` (`T-01`–`T-13`)
 
 ---
@@ -214,3 +214,45 @@ docker exec mybooking-bff-redis sh -c "
 2. **Playwright E2E Artifacts (`e2e/playwright.config.ts`):** Raw capture channels (`trace`, `screenshot`, `video`, `recordHar`, `error-context.md`) are disabled (`preserveOutput: "never"`).
 3. **Pre-Upload CI Gate (`scripts/ci/inspect-e2e-artifacts.mjs`):** Runs before every CI artifact upload (enforcing `retention-days: 7`) and fails closed if any JWT (`eyJ...`), Bearer header, `bm_session` value, `code_verifier`, secret, or forbidden capture file exists.
 4. **Negative Proof (`scripts/ci/run-artifact-hygiene-negative-test.mjs`):** Continuously proves `0 / 2` synthetic markers survive in failing Playwright runs on every `compose-e2e-security` and `stage-c-main` execution.
+
+---
+
+## 6. MFA, WebAuthn/Passkeys, Step-Up Auth (LoA 1 vs. LoA 2) & Device Lifecycle (`P4-W2-T04`)
+
+### 6.1 Realm-as-Code MFA & Passkey Policy (`infra/keycloak/realm-mybooking.json`)
+All cryptographic MFA settings are versioned in Git and statically enforced in CI by `scripts/ci/lint-infra-policy.sh`:
+- **TOTP Policy:** `totp`, `HmacSHA256`, `6` digits, `30s` period, `lookAheadWindow: 1`, `otpPolicyCodeReusable: false`.
+- **WebAuthn / FIDO2 Passkeys (2FA & Passwordless):** Relying Party `"MyBooking Overlook Hotel"`, algorithms `["ES256", "RS256"]`, `userVerificationRequirement: "preferred"`, `avoidSameAuthenticatorRegister: true`, passwordless `requireResidentKey: "Yes"`.
+- **Enabled Required Actions:** `CONFIGURE_TOTP`, `webauthn-register`, `webauthn-register-passwordless`, and Keycloak's native single-use **`recovery-authn-codes-action`**.
+- **Browser Authentication Flow (`mybooking-browser-mfa`):**
+  1. `auth-cookie` (`ALTERNATIVE`)
+  2. `mybooking-browser-forms` (`ALTERNATIVE`): `auth-username-password-form` (`REQUIRED`) → `mybooking-mfa-conditional` (`CONDITIONAL` on `conditional-user-configured`, accepting `auth-otp-form`, `webauthn-authenticator`, or `auth-recovery-authn-code-form`).
+  - Any user with an enrolled OTP/Passkey is **always challenged** at login; synthetic CI/E2E accounts without pre-enrolled devices remain deterministically testable.
+
+### 6.2 Device Enrollment & Recovery Backup Codes
+1. **Staff & Admin Mandatory Enrollment (Production Onboarding):**
+   - When provisioning any staff or admin role (`HOUSEKEEPING`, `MAINTENANCE`, `FRONT_DESK`, `EVENT_COORDINATOR`, `REVENUE_MANAGER`, `PROPERTY_MANAGER`, `SUPER_ADMIN`, `AUDITOR`), the administrator assigns **`CONFIGURE_TOTP`** (or **`webauthn-register`**) plus **`recovery-authn-codes-action`** as Required Actions on the user in Keycloak.
+   - On first login, Keycloak blocks token issuance until the user completes MFA registration and saves their 12 single-use recovery codes.
+   - **Dual-Factor Recommendation:** Privileged roles (`PROPERTY_MANAGER`, `SUPER_ADMIN`, `AUDITOR`) should enroll **two independent factors** (e.g., primary FIDO2 Passkey / YubiKey + backup TOTP app).
+2. **Guest Self-Service Opt-In:**
+   - Guests (`ROLE_CLIENT`) may enroll TOTP, Passkeys, and Recovery Codes at any time via the Keycloak Account Console (`/realms/mybooking/account/#/account-security/signing-in`).
+
+### 6.3 Lost / Stolen Device Containment & Back-Channel Session Revocation
+If a staff member or guest reports a lost or stolen phone/security key:
+1. **Out-of-Band Identity Verification:** For staff, verify identity via manager confirmation + employee ID (video call or in-person). Never reset MFA solely via an email request.
+2. **Immediate Credential Revocation:** In Keycloak Admin Console → **Users → `<user>` → Credentials**, delete the compromised OTP or WebAuthn credential immediately.
+3. **Kill All Active Sessions (Back-Channel Logout):** In Keycloak Admin Console → **Users → `<user>` → Sessions → Logout all** (triggers signed OIDC `logout_token` to `POST /api/auth/backchannel-logout`, purging all Redis BFF sessions indexed under `bff:idx:sub:{sub}`). If urgent, also run the Redis kill command in §5.2.
+4. **Force Re-Enrollment:** Attach `CONFIGURE_TOTP` / `webauthn-register` + `recovery-authn-codes-action` Required Actions so the user must enroll a brand-new device on next login.
+5. **Audit Record:** Confirm the credential deletion and forced logout appear in Keycloak Admin Events (and the Wave 4 Append-Only Security Audit Log).
+
+### 6.4 Operation-Specific Step-Up MFA Matrix (`LoA 1` vs. `LoA 2`)
+Login-time MFA protects against account takeover; **Step-Up MFA** (`acr_values=loa-2`, fresh `auth_time <= 300s`, enforced in Phase 4.5 / Phase 8) protects against unlocked workstations and session hijacking on high-risk operations:
+
+| Actor | High-Risk Operation / Endpoint | Required Assurance |
+| :--- | :--- | :--- |
+| **Admin / Revenue / Auditor** | Viewing or exporting financial & revenue reports (`GET /api/admin/analytics/**`, report downloads) | `LoA 2` (fresh TOTP/Passkey `<= 5m`) |
+| **Auditor / Super Admin** | Inspecting security audit logs (`GET /api/admin/audit/**`) | `LoA 2` (fresh TOTP/Passkey `<= 5m`) |
+| **Property Manager / Super Admin** | Creating/deleting employees, changing roles, transferring staff across hotels (`POST/PUT/DELETE /api/admin/employees/**`, `/api/admin/users/**`) | `LoA 2` (fresh TOTP/Passkey `<= 5m`) |
+| **Front Desk / Manager** | Viewing unmasked guest PII (passport/ID, full address, contact details) | `LoA 2` (fresh TOTP/Passkey `<= 5m`) |
+| **Property Manager / Super Admin** | Issuing refunds, voiding payments, updating property settings (`PUT /api/properties/**`) | `LoA 2` (fresh TOTP/Passkey `<= 5m`) |
+| **Client (Guest)** | Redeeming high-value loyalty points (`>= 500 pts`), changing email/password, revoking devices, GDPR export/deletion | `LoA 2` (fresh TOTP/Passkey or password confirmation) |
