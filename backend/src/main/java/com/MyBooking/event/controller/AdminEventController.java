@@ -28,14 +28,14 @@ public class AdminEventController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageEvents(authentication)")
     public ResponseEntity<EventResponseDto> createEvent(@Valid @RequestBody EventCreateRequestDto request) {
         EventResponseDto createdEvent = eventService.createEventAsDto(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdEvent);
     }
 
     @PutMapping("/{eventPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageEvents(authentication)")
     public ResponseEntity<EventResponseDto> updateEvent(
             @PathVariable UUID eventPublicId,
             @Valid @RequestBody EventUpdateRequestDto request) {
@@ -43,26 +43,26 @@ public class AdminEventController {
     }
 
     @DeleteMapping("/{eventPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageEvents(authentication)")
     public ResponseEntity<Void> deleteEvent(@PathVariable UUID eventPublicId) {
         eventService.deleteEventByPublicId(eventPublicId, "Deleted by admin");
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminEvents(authentication)")
     public ResponseEntity<Page<EventResponseDto>> getAllEvents(Pageable pageable) {
         return ResponseEntity.ok(eventService.getAllEventsAsDto(pageable));
     }
 
     @GetMapping("/{eventPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminEvents(authentication)")
     public ResponseEntity<EventResponseDto> getEventByPublicId(@PathVariable UUID eventPublicId) {
         return ResponseEntity.ok(eventService.getEventByPublicIdAsDto(eventPublicId));
     }
 
     @GetMapping("/statistics")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminEvents(authentication)")
     public ResponseEntity<Object> getEventStatistics() {
         return ResponseEntity.ok().body("Event statistics endpoint - to be implemented");
     }

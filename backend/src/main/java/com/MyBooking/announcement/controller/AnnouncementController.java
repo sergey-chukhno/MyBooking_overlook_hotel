@@ -42,7 +42,7 @@ public class AnnouncementController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    @PreAuthorize("hasRole('ADMIN') or (@hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<Page<AnnouncementResponseDto>> getVisibleAnnouncements(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
@@ -50,7 +50,7 @@ public class AnnouncementController {
     }
 
     @GetMapping("/{announcementPublicId}")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    @PreAuthorize("hasRole('ADMIN') or (@hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<AnnouncementResponseDto> getAnnouncementByPublicId(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID announcementPublicId) {
@@ -72,7 +72,7 @@ public class AnnouncementController {
     }
 
     @PostMapping("/{announcementPublicId}/replies")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    @PreAuthorize("hasRole('ADMIN') or (@hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<AnnouncementReplyResponseDto> addReply(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID announcementPublicId,
@@ -83,7 +83,7 @@ public class AnnouncementController {
     }
 
     @GetMapping("/{announcementPublicId}/replies")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    @PreAuthorize("hasRole('ADMIN') or (@hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<List<AnnouncementReplyResponseDto>> getReplies(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID announcementPublicId) {

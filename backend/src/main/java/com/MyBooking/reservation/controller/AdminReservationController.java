@@ -27,7 +27,7 @@ public class AdminReservationController {
     private ReservationService reservationService;
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewReservations(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getAllReservations(
             @RequestParam(required = false) UUID clientPublicId,
             @RequestParam(required = false) UUID roomPublicId,
@@ -68,14 +68,14 @@ public class AdminReservationController {
     }
 
     @GetMapping("/{reservationPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewReservations(authentication)")
     public ResponseEntity<ReservationResponseDto> getReservation(@PathVariable UUID reservationPublicId) {
         ReservationResponseDto reservation = reservationService.getReservationByPublicIdAsDto(reservationPublicId);
         return ResponseEntity.ok(reservation);
     }
 
     @PutMapping("/{reservationPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageReservations(authentication)")
     public ResponseEntity<ReservationResponseDto> updateReservation(
             @PathVariable UUID reservationPublicId,
             @Valid @RequestBody ReservationUpdateRequestDto request) {
@@ -85,14 +85,14 @@ public class AdminReservationController {
     }
 
     @DeleteMapping("/{reservationPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageReservations(authentication)")
     public ResponseEntity<Void> cancelReservation(@PathVariable UUID reservationPublicId) {
         reservationService.cancelReservationByPublicId(reservationPublicId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{reservationPublicId}/reassign")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageReservations(authentication)")
     public ResponseEntity<ReservationResponseDto> reassignReservation(
             @PathVariable UUID reservationPublicId,
             @RequestParam UUID newRoomPublicId) {
@@ -102,7 +102,7 @@ public class AdminReservationController {
     }
 
     @GetMapping("/client/{clientPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewReservations(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByClient(
             @PathVariable UUID clientPublicId,
             Pageable pageable) {
@@ -111,7 +111,7 @@ public class AdminReservationController {
     }
 
     @GetMapping("/room/{roomPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewReservations(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByRoom(
             @PathVariable UUID roomPublicId,
             Pageable pageable) {

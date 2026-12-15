@@ -23,7 +23,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/admin/loyalty")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePricingAndLoyalty(authentication)")
 public class AdminLoyaltyController {
 
     private final LoyaltyService loyaltyService;

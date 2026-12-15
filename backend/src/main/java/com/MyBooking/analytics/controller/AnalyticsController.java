@@ -13,7 +13,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/analytics")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAnalytics(authentication)")
 public class AnalyticsController {
 
     private final AnalyticsService analyticsService;

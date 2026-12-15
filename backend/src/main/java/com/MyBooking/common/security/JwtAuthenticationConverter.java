@@ -54,7 +54,16 @@ public class JwtAuthenticationConverter implements Converter<Jwt, AbstractAuthen
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationConverter.class);
 
     private static final Set<String> APPLICATION_ROLES = Set.of(
+            "ROLE_GUEST",
             "ROLE_CLIENT",
+            "ROLE_HOUSEKEEPING",
+            "ROLE_MAINTENANCE",
+            "ROLE_FRONT_DESK",
+            "ROLE_EVENT_COORDINATOR",
+            "ROLE_REVENUE_MANAGER",
+            "ROLE_PROPERTY_MANAGER",
+            "ROLE_SUPER_ADMIN",
+            "ROLE_AUDITOR",
             "ROLE_EMPLOYEE",
             "ROLE_ADMIN"
     );
@@ -103,20 +112,20 @@ public class JwtAuthenticationConverter implements Converter<Jwt, AbstractAuthen
             throw new AccessDeniedException("ACCOUNT_DISABLED: This account has been disabled");
         }
 
-        // Resolve Employee state (Department + EmployeeStatus.ACTIVE) for EMPLOYEE/ADMIN
+        // Resolve Employee state (Department + EmployeeStatus.ACTIVE) for operational staff & management
         Department department = null;
         boolean activeEmployee = false;
-        if (resolvedUser.getRole() == Role.EMPLOYEE || resolvedUser.getRole() == Role.ADMIN) {
+        if (resolvedUser.getRole() != null && resolvedUser.getRole().isStaffOrManagement()) {
             Optional<Employee> employeeOpt = employeeRepository.findByUserId(resolvedUser.getId());
             if (employeeOpt.isPresent()) {
                 Employee employee = employeeOpt.get();
                 department = employee.getDepartment();
                 activeEmployee = employee.getStatus() == EmployeeStatus.ACTIVE;
             }
-            // ROLE_EMPLOYEE MUST hold an ACTIVE Employee record (T-08)
-            if (resolvedUser.getRole() == Role.EMPLOYEE && !activeEmployee) {
-                log.warn("SECURITY_AUDIT [INACTIVE_EMPLOYEE]: Blocked EMPLOYEE request for user publicId={} lacking ACTIVE Employee row",
-                        resolvedUser.getPublicId());
+            // Property-scoped operational staff MUST hold an ACTIVE Employee record (T-08)
+            if (resolvedUser.getRole().requiresActiveEmployeeRecord() && !activeEmployee) {
+                log.warn("SECURITY_AUDIT [INACTIVE_EMPLOYEE]: Blocked {} request for user publicId={} lacking ACTIVE Employee row",
+                        resolvedUser.getRole(), resolvedUser.getPublicId());
                 throw new AccessDeniedException("EMPLOYEE_INACTIVE: Active employee record required");
             }
         }
@@ -161,7 +170,9 @@ public class JwtAuthenticationConverter implements Converter<Jwt, AbstractAuthen
         }
 
         Set<String> appRoles = extractApplicationRoles(jwt);
-        if (appRoles.contains("ROLE_ADMIN") || appRoles.contains("ROLE_EMPLOYEE")) {
+        boolean claimsPrivilegedRole = appRoles.stream()
+                .anyMatch(r -> !"ROLE_CLIENT".equals(r) && !"ROLE_GUEST".equals(r));
+        if (claimsPrivilegedRole) {
             log.warn("SECURITY_AUDIT [JIT_PRIVILEGED_ROLE_DENIED]: Blocked JIT attempt claiming privileged roles={} for (iss={}, sub={})",
                     appRoles, issuer, subject);
             throw new AccessDeniedException("JIT_PROVISIONING_DENIED: Privileged roles cannot be JIT provisioned");

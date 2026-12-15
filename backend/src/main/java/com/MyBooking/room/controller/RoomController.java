@@ -41,7 +41,7 @@ public class RoomController {
     // ========== CLIENT & ADMIN ENDPOINTS ==========
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Page<RoomResponseDto>> getRooms(
             @RequestParam(required = false) RoomType roomType,
             @RequestParam(required = false) Integer minCapacity,
@@ -67,14 +67,14 @@ public class RoomController {
     }
 
     @GetMapping("/{roomPublicId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<RoomResponseDto> getRoomByPublicId(@PathVariable UUID roomPublicId) {
         Room room = roomService.getRoomByPublicId(roomPublicId);
         return ResponseEntity.ok(RoomResponseDto.from(room));
     }
 
     @GetMapping("/{roomPublicId}/availability")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<AvailabilityResponse> getRoomAvailability(
             @PathVariable UUID roomPublicId,
             @RequestParam(required = false) LocalDate checkIn,
@@ -91,7 +91,7 @@ public class RoomController {
     // ========== ADMIN ENDPOINTS ==========
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageRoomCatalog(authentication)")
     public ResponseEntity<RoomResponseDto> createRoom(@Valid @RequestBody RoomCreateRequestDto roomRequest) {
         Room createdRoom = roomService.createRoom(
             roomRequest.getNumber(),
@@ -105,7 +105,7 @@ public class RoomController {
     }
 
     @PutMapping("/{roomPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageRoomCatalog(authentication)")
     public ResponseEntity<RoomResponseDto> updateRoom(
             @PathVariable UUID roomPublicId,
             @Valid @RequestBody RoomUpdateRequestDto request) {
@@ -123,7 +123,7 @@ public class RoomController {
     }
 
     @DeleteMapping("/{roomPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManageRoomCatalog(authentication)")
     public ResponseEntity<Void> deleteRoom(@PathVariable UUID roomPublicId) {
         roomService.deleteRoomByPublicId(roomPublicId);
         return ResponseEntity.noContent().build();
@@ -132,7 +132,7 @@ public class RoomController {
     // ========== EMPLOYEE ENDPOINTS ==========
 
     @GetMapping("/employee/search")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'HOUSEKEEPING', 'MAINTENANCE', 'FRONT_DESK', 'PROPERTY_MANAGER') and (@hotelSecurity.canManageHousekeeping(authentication) or @hotelSecurity.canManageMaintenance(authentication)) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<RoomResponseDto>> searchRooms(
             @RequestParam(required = false) String number,
             @RequestParam(required = false) RoomStatus status,
@@ -155,7 +155,7 @@ public class RoomController {
     }
 
     @PutMapping("/employee/{roomPublicId}/status")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'HOUSEKEEPING', 'MAINTENANCE', 'FRONT_DESK', 'PROPERTY_MANAGER') and (@hotelSecurity.canManageHousekeeping(authentication) or @hotelSecurity.canManageMaintenance(authentication)) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<RoomResponseDto> updateRoomStatus(
             @PathVariable UUID roomPublicId,
             @Valid @RequestBody RoomStatusUpdateRequest request,

@@ -26,7 +26,7 @@ public class EmployeeReservationController {
     private ReservationService reservationService;
 
     @GetMapping("/search")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> searchReservations(
             @RequestParam(required = false) UUID clientPublicId,
             @RequestParam(required = false) UUID roomPublicId,
@@ -57,14 +57,14 @@ public class EmployeeReservationController {
     }
 
     @GetMapping("/{reservationPublicId}")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<ReservationResponseDto> getReservation(@PathVariable UUID reservationPublicId) {
         ReservationResponseDto reservation = reservationService.getReservationByPublicIdAsDto(reservationPublicId);
         return ResponseEntity.ok(reservation);
     }
 
     @GetMapping("/client/{clientPublicId}")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByClient(
             @PathVariable UUID clientPublicId,
             Pageable pageable) {
@@ -73,7 +73,7 @@ public class EmployeeReservationController {
     }
 
     @GetMapping("/room/{roomPublicId}")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByRoom(
             @PathVariable UUID roomPublicId,
             Pageable pageable) {
@@ -82,7 +82,7 @@ public class EmployeeReservationController {
     }
 
     @GetMapping("/status/{status}")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByStatus(
             @PathVariable String status,
             Pageable pageable) {
@@ -92,7 +92,7 @@ public class EmployeeReservationController {
     }
 
     @GetMapping("/date-range")
-    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'FRONT_DESK', 'PROPERTY_MANAGER') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByDateRange(
             @RequestParam String startDate,
             @RequestParam String endDate,
