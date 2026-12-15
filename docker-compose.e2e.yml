@@ -57,6 +57,7 @@ services:
       APP_SECURITY_EXPECTED_AUDIENCE: mybooking-api
       APP_SECURITY_EXPECTED_AZP: mybooking-bff
       APP_CORS_ALLOWED_ORIGINS: http://localhost:3000
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     depends_on:
       app-db:
         condition: service_healthy

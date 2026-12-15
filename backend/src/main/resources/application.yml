@@ -35,6 +35,11 @@ app:
 server:
   port: 8080
 
+logging:
+  structured:
+    format:
+      console: ${LOGGING_STRUCTURED_FORMAT_CONSOLE:}
+
 springdoc:
   api-docs:
     enabled: true
