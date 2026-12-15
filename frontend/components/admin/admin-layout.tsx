@@ -3,7 +3,21 @@
 import { useState } from 'react'
 import { useAuth } from '@/components/auth-provider'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { PropertySwitcher } from '@/components/property-switcher'
+import {
+  canManageSettings,
+  canViewAnalytics,
+  canViewEmployees,
+  canViewEvents,
+  canViewFeedback,
+  canViewLoyalty,
+  canViewReservations,
+  canViewRooms,
+  canViewUsers,
+  getRoleLabel,
+  isReadOnlyAuditor,
+} from '@/lib/rbac'
 import { 
   LayoutDashboard, 
   Users, 
@@ -18,9 +32,9 @@ import {
   Menu,
   X,
   Bell,
-  User
+  User,
+  Eye
 } from 'lucide-react'
-import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 
 interface AdminLayoutProps {
   children: React.ReactNode
@@ -30,18 +44,23 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { user, logout } = useAuth()
 
-  const navigationItems = [
-    { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { name: 'Users', href: '/admin/users', icon: Users },
-    { name: 'Rooms', href: '/admin/rooms', icon: Building2 },
-    { name: 'Reservations', href: '/admin/reservations', icon: Calendar },
-    { name: 'Events', href: '/admin/events', icon: Calendar },
-    { name: 'Employees', href: '/admin/employees', icon: UserCheck },
-    { name: 'Feedback', href: '/admin/feedback', icon: MessageSquare },
-    { name: 'Loyalty', href: '/admin/loyalty', icon: Gift },
-    { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
-    { name: 'Settings', href: '/admin/settings', icon: Settings },
+  const role = user?.role
+  const auditorMode = isReadOnlyAuditor(role)
+  const roleLabel = getRoleLabel(role)
+
+  const allNavigationItems = [
+    { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, visible: true },
+    { name: 'Users', href: '/admin/users', icon: Users, visible: canViewUsers(role) },
+    { name: 'Rooms', href: '/admin/rooms', icon: Building2, visible: canViewRooms(role) },
+    { name: 'Reservations', href: '/admin/reservations', icon: Calendar, visible: canViewReservations(role) },
+    { name: 'Events', href: '/admin/events', icon: Calendar, visible: canViewEvents(role) },
+    { name: 'Employees', href: '/admin/employees', icon: UserCheck, visible: canViewEmployees(role) },
+    { name: 'Feedback', href: '/admin/feedback', icon: MessageSquare, visible: canViewFeedback(role) },
+    { name: 'Loyalty', href: '/admin/loyalty', icon: Gift, visible: canViewLoyalty(role) },
+    { name: 'Analytics', href: '/admin/analytics', icon: BarChart3, visible: canViewAnalytics(role) },
+    { name: 'Settings', href: '/admin/settings', icon: Settings, visible: canManageSettings(role) },
   ]
+  const navigationItems = allNavigationItems.filter((item) => item.visible)
 
   const handleLogout = () => {
     void logout()
@@ -101,6 +120,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               <p className="text-xs text-muted-foreground truncate">
                 {user?.email}
               </p>
+              {user && (
+                <Badge variant="secondary" className="mt-1 text-[10px] font-medium">
+                  {roleLabel}
+                </Badge>
+              )}
             </div>
           </div>
         </div>
@@ -125,16 +149,31 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               </h1>
             </div>
 
-            <div className="flex items-center space-x-4">
-              <Button variant="ghost" size="sm">
+            <div className="flex items-center space-x-3">
+              <PropertySwitcher />
+              <Button variant="ghost" size="sm" aria-label="Notifications">
                 <Bell className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="sm" onClick={handleLogout}>
+              <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Log out">
                 <LogOut className="h-4 w-4" />
               </Button>
             </div>
           </div>
         </header>
+
+        {/* Read-Only Auditor Banner */}
+        {auditorMode && (
+          <div
+            role="status"
+            data-testid="auditor-readonly-banner"
+            className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 sm:px-6 lg:px-8 text-amber-900 flex items-center gap-2 text-sm"
+          >
+            <Eye className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <span>
+              <strong>Read-Only Auditor Mode:</strong> You have cross-property inspection access. All create, update, and delete actions are disabled by backend security policy.
+            </span>
+          </div>
+        )}
 
         {/* Page content */}
         <main className="p-4 sm:p-6 lg:p-8">

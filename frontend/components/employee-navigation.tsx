@@ -27,6 +27,13 @@ import {
   CalendarDays,
 } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
+import { PropertySwitcher } from "@/components/property-switcher"
+import {
+  canAccessEmployeeBookings,
+  canManageRoomStatus,
+  canViewRooms,
+  getRoleLabel,
+} from "@/lib/rbac"
 
 export default function EmployeeNavigation() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -34,18 +41,30 @@ export default function EmployeeNavigation() {
   const router = useRouter()
   const { user, logout } = useAuth()
   const employeeName = user ? `${user.firstName} ${user.lastName}`.trim() || user.email : ""
+  const roleLabel = getRoleLabel(user?.role)
 
   const handleLogout = () => {
     void logout()
   }
 
-  const navItems = [
-    { href: "/employee/dashboard", label: "Dashboard", icon: Calendar },
-    { href: "/employee/rooms", label: "Rooms", icon: DoorOpen },
-    { href: "/employee/bookings", label: "Bookings", icon: BookOpen },
-    { href: "/employee/announcements", label: "Announcements", icon: Bell },
-    { href: "/employee/leave", label: "Leave Requests", icon: CalendarDays },
+  const allNavItems = [
+    { href: "/employee/dashboard", label: "Dashboard", icon: Calendar, visible: true },
+    {
+      href: "/employee/rooms",
+      label: "Rooms",
+      icon: DoorOpen,
+      visible: canManageRoomStatus(user?.role) || canViewRooms(user?.role),
+    },
+    {
+      href: "/employee/bookings",
+      label: "Bookings",
+      icon: BookOpen,
+      visible: canAccessEmployeeBookings(user?.role),
+    },
+    { href: "/employee/announcements", label: "Announcements", icon: Bell, visible: true },
+    { href: "/employee/leave", label: "Leave Requests", icon: CalendarDays, visible: true },
   ]
+  const navItems = allNavItems.filter((item) => item.visible)
 
   return (
     <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
@@ -56,7 +75,7 @@ export default function EmployeeNavigation() {
               <Building2 className="h-8 w-8 text-blue-600" />
               <span className="text-xl font-bold text-gray-900">RoomReserve</span>
               <Badge variant="secondary" className="ml-2">
-                Employee
+                {roleLabel}
               </Badge>
             </Link>
           </div>
@@ -82,7 +101,8 @@ export default function EmployeeNavigation() {
           </div>
 
           {/* User Menu */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <PropertySwitcher className="hidden sm:flex" />
             {user && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -101,7 +121,7 @@ export default function EmployeeNavigation() {
                 <DropdownMenuContent align="end" className="w-56">
                   <div className="px-2 py-1.5">
                     <p className="text-sm font-medium">{employeeName}</p>
-                    <p className="text-xs text-gray-500">{user.role}</p>
+                    <p className="text-xs text-gray-500">{roleLabel}</p>
                     <p className="text-xs text-gray-500">{user.department ?? ""}</p>
                   </div>
                   <DropdownMenuSeparator />

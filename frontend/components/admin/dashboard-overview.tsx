@@ -209,8 +209,12 @@ export function DashboardOverview() {
       // 3. USER METRICS from real user data
       const totalUsers = allUsers.length
       const clients = allUsers.filter((user: any) => user.role === 'CLIENT').length
-      const employees = allUsers.filter((user: any) => user.role === 'EMPLOYEE').length
-      const admins = allUsers.filter((user: any) => user.role === 'ADMIN').length
+      const employees = allUsers.filter((user: any) =>
+        ['EMPLOYEE', 'HOUSEKEEPING', 'MAINTENANCE', 'FRONT_DESK', 'EVENT_COORDINATOR', 'REVENUE_MANAGER'].includes(user.role)
+      ).length
+      const admins = allUsers.filter((user: any) =>
+        ['ADMIN', 'SUPER_ADMIN', 'PROPERTY_MANAGER', 'AUDITOR'].includes(user.role)
+      ).length
       const activeLoyaltyUsers = loyaltyAccounts.filter((acc: any) => acc.balance > 0).length
       
       console.log('User Debug:', {
