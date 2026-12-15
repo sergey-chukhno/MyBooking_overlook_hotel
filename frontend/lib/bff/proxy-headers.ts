@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 
 export const MAX_PROXY_BODY_BYTES = 64 * 1024; // 64 KB cap (T-11)
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+const PROPERTY_ID_PATTERN =
+  /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,18})$/;
 
 export class ProxyPayloadTooLargeError extends Error {
   constructor(maxBytes = MAX_PROXY_BODY_BYTES) {
@@ -19,11 +21,24 @@ export function sanitizeRequestId(candidate: string | null | undefined): string 
   return crypto.randomUUID();
 }
 
+export function sanitizePropertyId(candidate: string | null | undefined): string | null {
+  if (!candidate) {
+    return null;
+  }
+  const trimmed = candidate.trim();
+  if (PROPERTY_ID_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
 /**
  * Builds strictly allowlisted upstream request headers:
  *  - Strips all untrusted browser Cookie, Authorization, X-CSRF-Token, Host,
  *    X-Forwarded-*, X-Real-IP, Forwarded, and hop-by-hop headers.
- *  - Attaches server-side `Authorization: Bearer <accessToken>` and validated `X-Request-Id`.
+ *  - Attaches server-side `Authorization: Bearer <accessToken>`, validated `X-Request-Id`,
+ *    and optionally validated `X-Property-Id` (UUID or positive integer; Spring Boot
+ *    HotelSecurityEvaluator remains the sole tenant authorization authority).
  */
 export function buildUpstreamRequestHeaders(params: {
   incomingHeaders: Headers;
@@ -31,6 +46,7 @@ export function buildUpstreamRequestHeaders(params: {
 }): { headers: Headers; requestId: string } {
   const headers = new Headers();
   const requestId = sanitizeRequestId(params.incomingHeaders.get("x-request-id"));
+  const propertyId = sanitizePropertyId(params.incomingHeaders.get("x-property-id"));
 
   const accept = params.incomingHeaders.get("accept");
   if (accept) {
@@ -51,6 +67,9 @@ export function buildUpstreamRequestHeaders(params: {
 
   if (params.accessToken) {
     headers.set("authorization", `Bearer ${params.accessToken}`);
+  }
+  if (propertyId) {
+    headers.set("x-property-id", propertyId);
   }
   headers.set("x-request-id", requestId);
 

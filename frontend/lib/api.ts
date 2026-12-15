@@ -1,5 +1,6 @@
 // API configuration and utility functions for Next.js BFF (/api/bff) integration
 import { getCsrfToken, setCsrfToken } from "@/lib/csrf-memory"
+import { getActivePropertyId, setActivePropertyId } from "@/lib/property-memory"
 
 export const API_BASE_URL = "/api/bff"
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
@@ -70,6 +71,7 @@ class ApiClient {
     const url = `${this.baseURL}${endpoint}`
     const method = (options.method ?? "GET").toUpperCase()
     const csrfToken = MUTATING_METHODS.has(method) ? getCsrfToken() : null
+    const activePropertyId = getActivePropertyId()
 
     const config: RequestInit = {
       ...options,
@@ -79,6 +81,7 @@ class ApiClient {
       headers: {
         "Content-Type": "application/json",
         ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        ...(activePropertyId ? { "X-Property-Id": activePropertyId } : {}),
         ...options.headers,
       },
     }
@@ -90,6 +93,7 @@ class ApiClient {
         const errorData = await response.json().catch(() => ({}))
         if (response.status === 401) {
           setCsrfToken(null)
+          setActivePropertyId(null)
         }
 
         throw new ApiError(
@@ -1846,4 +1850,24 @@ export const reservationApi = {
     
     return apiClient.get<PaginatedResponse<ReservationResponse>>(url)
   }
+}
+
+export interface PropertySummary {
+  publicId: string
+  code: string
+  name: string
+  brand?: string | null
+  timezone: string
+  currency: string
+  address?: string | null
+  countryCode?: string | null
+  active: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+export const propertyApi = {
+  getProperties: async (): Promise<PropertySummary[]> => {
+    return apiClient.get<PropertySummary[]>("/properties")
+  },
 }
