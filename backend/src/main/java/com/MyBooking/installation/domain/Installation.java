@@ -22,6 +22,10 @@ public class Installation implements PublicIdentifiable {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "property_id", nullable = false)
+    private Long propertyId = 1L;
+
+
     @Column(name = "public_id", columnDefinition = "uuid", nullable = false, unique = true, updatable = false)
     private UUID publicId;
     
@@ -131,4 +135,7 @@ public class Installation implements PublicIdentifiable {
     public String getFormattedHourlyRate() {
         return currency + " " + hourlyRate + "/hour";
     }
+
+    public Long getPropertyId() { return propertyId; }
+    public void setPropertyId(Long propertyId) { this.propertyId = propertyId != null ? propertyId : 1L; }
 }
