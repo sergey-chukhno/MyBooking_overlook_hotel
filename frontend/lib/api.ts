@@ -1,6 +1,7 @@
 // API configuration and utility functions for Next.js BFF (/api/bff) integration
 import { getCsrfToken, setCsrfToken } from "@/lib/csrf-memory"
 import { getActivePropertyId, setActivePropertyId } from "@/lib/property-memory"
+import type { UserRole } from "@/lib/rbac"
 
 export const API_BASE_URL = "/api/bff"
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
@@ -20,8 +21,10 @@ export interface PaginatedResponse<T> {
   content: T[]
   totalElements: number
   totalPages: number
-  currentPage: number
-  pageSize: number
+  number?: number
+  size?: number
+  currentPage?: number
+  pageSize?: number
   first: boolean
   last: boolean
   numberOfElements: number
@@ -206,14 +209,14 @@ export const API_ENDPOINTS = {
     MY: "/client/reservations/my",
     GET: (id: string) => `/client/reservations/${id}`,
     SEARCH: "/client/reservations/search",
-    CANCEL: (id: string) => `/client/reservations/${id}/cancel`,
+    CANCEL: (id: string) => `/client/reservations/${id}`,
   },
 
   // Reservations - Admin
   ADMIN_RESERVATIONS: {
     ALL: "/admin/reservations",
     GET: (id: string) => `/admin/reservations/${id}`,
-    SEARCH: "/admin/reservations/search",
+    SEARCH: "/admin/reservations",
     UPDATE: (id: string) => `/admin/reservations/${id}`,
     DELETE: (id: string) => `/admin/reservations/${id}`,
   },
@@ -250,12 +253,12 @@ export const API_ENDPOINTS = {
     CANCEL: (id: string) => `/event-bookings/${id}/cancel`,
   },
 
-  // Admin Event Bookings
+  // Admin Event Bookings (served by EventBookingController under /api/event-bookings)
   ADMIN_EVENT_BOOKINGS: {
-    ALL: "/admin/event-bookings",
-    GET: (id: string) => `/admin/event-bookings/${id}`,
-    SEARCH: "/admin/event-bookings/search",
-    UPDATE: (id: string) => `/admin/event-bookings/${id}`,
+    ALL: "/event-bookings",
+    GET: (id: string) => `/event-bookings/admin/${id}`,
+    SEARCH: "/event-bookings",
+    UPDATE: (id: string) => `/event-bookings/${id}/status`,
   },
 
   // Feedback
@@ -273,16 +276,15 @@ export const API_ENDPOINTS = {
     GET: (id: string) => `/admin/feedback/${id}`,
     SEARCH: "/admin/feedback/search",
     STATISTICS: "/admin/feedback/statistics",
-    REPLY: (id: string) => `/admin/feedback/${id}/reply`,
+    REPLY: (id: string) => `/feedback-replies/feedback/${id}`,
   },
 
   // Loyalty
   LOYALTY: {
     ACCOUNT: "/loyalty/account",
-    BALANCE: "/loyalty/balance",
     TRANSACTIONS: "/loyalty/transactions",
     REDEEM: "/loyalty/redeem",
-    STATISTICS: "/loyalty/statistics",
+    STATISTICS: "/admin/loyalty/statistics",
   },
 
   // Admin Loyalty
@@ -313,15 +315,15 @@ export const API_ENDPOINTS = {
     CREATE: "/admin/employees",
     UPDATE: (id: string) => `/admin/employees/${id}`,
     DELETE: (id: string) => `/admin/employees/${id}`,
-    SEARCH: "/admin/employees/search",
+    SEARCH: "/admin/employees",
     TASKS: "/admin/employees/tasks",
     TASK_BY_ID: (id: string) => `/admin/employees/tasks/${id}`,
     EMPLOYEE_TASKS: (employeeId: string) => `/admin/employees/${employeeId}/tasks`,
     SHIFTS: "/admin/employees/shifts",
     TRAININGS: "/admin/employees/trainings",
     TRAINING_ASSIGN: "/admin/employees/trainings/assign",
-    TRAINING: "/admin/employees/training",
-    LEAVE: "/admin/employees/leave",
+    TRAINING: "/admin/employees/trainings",
+    LEAVE: "/admin/employees/leave-requests",
     STATISTICS: "/admin/employees/statistics",
   },
 
@@ -338,19 +340,20 @@ export const API_ENDPOINTS = {
     SYSTEM_PERFORMANCE: "/admin/analytics/system-performance",
   },
 
-  // Announcements
+  // Announcements (AnnouncementController serves both staff read and admin CRUD under /api/announcements)
   ANNOUNCEMENTS: {
     LIST: "/announcements",
     GET: (id: string) => `/announcements/${id}`,
+    REPLIES: (id: string) => `/announcements/${id}/replies`,
   },
 
   // Admin Announcements
   ADMIN_ANNOUNCEMENTS: {
-    ALL: "/admin/announcements",
-    CREATE: "/admin/announcements",
-    GET: (id: string) => `/admin/announcements/${id}`,
-    UPDATE: (id: string) => `/admin/announcements/${id}`,
-    DELETE: (id: string) => `/admin/announcements/${id}`,
+    ALL: "/announcements",
+    CREATE: "/announcements",
+    GET: (id: string) => `/announcements/${id}`,
+    UPDATE: (id: string) => `/announcements/${id}`,
+    ARCHIVE: (id: string) => `/announcements/${id}/archive`,
   },
 } as const
 
@@ -372,7 +375,7 @@ export interface User {
   city?: string
   country?: string
   postalCode?: string
-  role: "CLIENT" | "EMPLOYEE" | "ADMIN"
+  role: UserRole
   department?: string
   createdAt: string
   updatedAt: string
@@ -662,7 +665,7 @@ export interface LoyaltyTransaction {
   userId?: string
   userName: string
   userEmail: string
-  type: "EARN" | "REDEEM"
+  type: "EARN" | "REDEEM" | "CLAWBACK"
   points: number
   reservationPublicId?: string
   reservationId?: string
@@ -829,28 +832,43 @@ export interface EmployeeTrainingAssignment {
   trainingId?: string
   trainingTitle: string
   trainingDescription?: string
-  trainingStartDate: string
-  trainingEndDate: string
+  trainingStartDate?: string
+  trainingEndDate?: string
+  startDate?: string
+  endDate?: string
   status: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED"
   assignedAt: string
   assignedDate?: string
   completedAt?: string
   note?: string
-  createdAt: string
-  updatedAt: string
+  createdAt?: string
+  updatedAt?: string
 }
 
-// Announcement interface (UUIDv7)
+// Announcement interface (UUIDv7 — matches AnnouncementResponseDto)
 export interface Announcement {
   publicId: string
   id?: string
   title: string
   content: string
-  priority: "LOW" | "MEDIUM" | "HIGH"
+  priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+  status?: "ACTIVE" | "ARCHIVED"
+  targetRole?: string
   targetDepartment?: string
-  isActive: boolean
+  createdByUserPublicId?: string
+  createdByName?: string
+  isActive?: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface AnnouncementReply {
+  publicId: string
+  announcementPublicId: string
+  userPublicId: string
+  authorName: string
+  message: string
+  createdAt: string
 }
 
 // Admin Task Management interfaces (UUIDv7)
@@ -907,7 +925,8 @@ export interface CreateFeedbackReplyRequest {
 
 export interface RedeemPointsRequest {
   points: number
-  description: string
+  reason?: string
+  description?: string
 }
 
 export interface CreateLeaveRequestRequest {
@@ -1491,12 +1510,12 @@ export const eventApi = {
 
   // Get events by installation
   getEventsByInstallation: async (installationPublicId: string, page: number = 0, size: number = 20): Promise<PaginatedResponse<Event>> => {
-    return apiClient.get<PaginatedResponse<Event>>(`${API_ENDPOINTS.EVENTS.LIST}/installation/${installationPublicId}?page=${page}&size=${size}`)
+    return apiClient.get<PaginatedResponse<Event>>(`${API_ENDPOINTS.EVENTS.LIST}/by-installation/${installationPublicId}?page=${page}&size=${size}`)
   },
 
-  // Get user's event bookings
-  getUserEventBookings: async (): Promise<EventBooking[]> => {
-    return apiClient.get<EventBooking[]>(API_ENDPOINTS.EVENT_BOOKINGS.MY)
+  // Get user's event bookings (Page<EventBookingResponseDto>)
+  getUserEventBookings: async (page: number = 0, size: number = 20): Promise<PaginatedResponse<EventBooking>> => {
+    return apiClient.get<PaginatedResponse<EventBooking>>(`${API_ENDPOINTS.EVENT_BOOKINGS.MY}?page=${page}&size=${size}`)
   }
 }
 
@@ -1826,20 +1845,22 @@ export const reservationApi = {
     return apiClient.get<ReservationResponse>(API_ENDPOINTS.CLIENT_RESERVATIONS.GET(reservationPublicId))
   },
 
-  // Cancel reservation
-  cancelReservation: async (reservationPublicId: string, reason?: string): Promise<ReservationResponse> => {
-    const url = reason 
+  // Cancel reservation (ClientReservationController @DeleteMapping("/{reservationPublicId}") -> 204)
+  cancelReservation: async (reservationPublicId: string, reason?: string): Promise<void> => {
+    const url = reason
       ? `${API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationPublicId)}?reason=${encodeURIComponent(reason)}`
       : API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationPublicId)
-    return apiClient.put<ReservationResponse>(url, {})
+    await apiClient.delete<void>(url)
   },
 
-  // Search reservations
+  // Search reservations (ClientReservationController expects checkInFrom / checkInTo)
   searchReservations: async (criteria: any): Promise<PaginatedResponse<ReservationResponse>> => {
     const params = new URLSearchParams()
     if (criteria.status) params.append('status', criteria.status)
-    if (criteria.fromDate) params.append('fromDate', criteria.fromDate)
-    if (criteria.toDate) params.append('toDate', criteria.toDate)
+    const checkInFrom = criteria.checkInFrom ?? criteria.fromDate
+    const checkInTo = criteria.checkInTo ?? criteria.toDate
+    if (checkInFrom) params.append('checkInFrom', checkInFrom)
+    if (checkInTo) params.append('checkInTo', checkInTo)
     if (criteria.page) params.append('page', criteria.page.toString())
     if (criteria.size) params.append('size', criteria.size.toString())
     
@@ -1850,6 +1871,18 @@ export const reservationApi = {
     
     return apiClient.get<PaginatedResponse<ReservationResponse>>(url)
   }
+}
+
+export const announcementApi = {
+  getVisibleAnnouncements: async (page: number = 0, size: number = 50): Promise<PaginatedResponse<Announcement>> => {
+    return apiClient.get<PaginatedResponse<Announcement>>(`${API_ENDPOINTS.ANNOUNCEMENTS.LIST}?page=${page}&size=${size}`)
+  },
+  getReplies: async (announcementPublicId: string): Promise<AnnouncementReply[]> => {
+    return apiClient.get<AnnouncementReply[]>(API_ENDPOINTS.ANNOUNCEMENTS.REPLIES(announcementPublicId))
+  },
+  addReply: async (announcementPublicId: string, message: string): Promise<AnnouncementReply> => {
+    return apiClient.post<AnnouncementReply>(API_ENDPOINTS.ANNOUNCEMENTS.REPLIES(announcementPublicId), { message })
+  },
 }
 
 export interface PropertySummary {
