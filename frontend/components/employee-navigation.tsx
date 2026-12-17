@@ -73,7 +73,7 @@ export default function EmployeeNavigation() {
           <div className="flex items-center">
             <Link href="/employee/dashboard" className="flex items-center gap-2">
               <Building2 className="h-8 w-8 text-blue-600" />
-              <span className="text-xl font-bold text-gray-900">RoomReserve</span>
+              <span className="text-xl font-bold text-gray-900">MyBooking</span>
               <Badge variant="secondary" className="ml-2">
                 {roleLabel}
               </Badge>
@@ -126,15 +126,9 @@ export default function EmployeeNavigation() {
                   </div>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link href="/employee/profile" className="flex items-center gap-2">
+                    <Link href="/profile" className="flex items-center gap-2">
                       <User className="h-4 w-4" />
                       Profile
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/employee/settings" className="flex items-center gap-2">
-                      <Settings className="h-4 w-4" />
-                      Settings
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

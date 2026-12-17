@@ -1,10 +1,18 @@
 "use client"
 
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { AdminLayout } from '@/components/admin/admin-layout'
 import { DashboardOverview } from '@/components/admin/dashboard-overview'
 import { ProtectedRoute } from '@/components/protected-route'
 
 export default function AdminDashboardPage() {
+  const [lastUpdated, setLastUpdated] = useState<string>('')
+
+  useEffect(() => {
+    setLastUpdated(new Date().toLocaleString())
+  }, [])
+
   return (
     <ProtectedRoute requiredRole="ADMIN">
       <AdminLayout>
@@ -17,9 +25,11 @@ export default function AdminDashboardPage() {
                 Welcome to the MyBooking admin dashboard
               </p>
             </div>
-            <div className="text-sm text-muted-foreground">
-              Last updated: {new Date().toLocaleString()}
-            </div>
+            {lastUpdated && (
+              <div className="text-sm text-muted-foreground">
+                Last updated: {lastUpdated}
+              </div>
+            )}
           </div>
 
           {/* Dashboard Overview */}
@@ -35,37 +45,37 @@ export default function AdminDashboardPage() {
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <a 
+              <Link 
                 href="/admin/tasks" 
                 className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
               >
                 <h3 className="font-medium text-foreground">Task Management</h3>
                 <p className="text-sm text-muted-foreground">Assign and monitor employee tasks</p>
-              </a>
+              </Link>
               
-              <a 
+              <Link 
                 href="/admin/shifts" 
                 className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
               >
                 <h3 className="font-medium text-foreground">Shift Management</h3>
                 <p className="text-sm text-muted-foreground">Schedule and manage employee shifts</p>
-              </a>
+              </Link>
               
-              <a 
+              <Link 
                 href="/admin/training" 
                 className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
               >
                 <h3 className="font-medium text-foreground">Training Management</h3>
                 <p className="text-sm text-muted-foreground">Assign and track employee training</p>
-              </a>
+              </Link>
               
-              <a 
+              <Link 
                 href="/admin/leave" 
                 className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
               >
                 <h3 className="font-medium text-foreground">Leave Management</h3>
                 <p className="text-sm text-muted-foreground">Approve and manage leave requests</p>
-              </a>
+              </Link>
             </div>
           </div>
         </div>

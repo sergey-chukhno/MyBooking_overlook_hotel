@@ -26,8 +26,17 @@ import { feedbackApi } from "@/lib/api"
 import type { Feedback } from "@/lib/api"
 import { toast } from "sonner"
 import { format } from "date-fns"
+import { ProtectedRoute } from "@/components/protected-route"
 
 export default function AdminFeedbackPage() {
+  return (
+    <ProtectedRoute requiredRole="ADMIN">
+      <AdminFeedbackContent />
+    </ProtectedRoute>
+  )
+}
+
+function AdminFeedbackContent() {
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")

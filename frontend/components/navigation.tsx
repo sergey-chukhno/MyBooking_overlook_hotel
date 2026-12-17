@@ -68,7 +68,7 @@ export function Navigation() {
     if (isAuthenticated && !isLoading) {
       fetchLoyaltyPoints()
     }
-  }, [user, isClient, isAuthenticated, isLoading])
+  }, [user, isClient, isAuthenticated, isLoading, pathname])
 
   const navItems = [
     { href: "/rooms", label: "Rooms", icon: CalendarDays },

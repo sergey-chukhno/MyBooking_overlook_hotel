@@ -40,6 +40,7 @@ export default function MyReservationsPage() {
     comment: ""
   })
   const [submittingFeedback, setSubmittingFeedback] = useState(false)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   const loadReservations = async () => {
     setLoading(true)
@@ -94,6 +95,23 @@ export default function MyReservationsPage() {
 
   const hasFeedback = (reservation: ReservationResponse) => {
     return getFeedbackForReservation(reservation.publicId) !== undefined
+  }
+
+  const canCancelReservation = (reservation: ReservationResponse) => {
+    return (reservation.status === "CONFIRMED" || reservation.status === "PENDING") && !isPastReservation(reservation.checkOut)
+  }
+
+  const handleCancelReservation = async (reservationPublicId: string) => {
+    setCancellingId(reservationPublicId)
+    try {
+      await reservationApi.cancelReservation(reservationPublicId)
+      toast.success("Reservation cancelled successfully.")
+      await loadReservations()
+    } catch {
+      toast.error("Failed to cancel reservation.")
+    } finally {
+      setCancellingId(null)
+    }
   }
 
   const handleFeedbackSubmit = async () => {
@@ -184,7 +202,7 @@ export default function MyReservationsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredReservations.map((reservation) => (
-            <Card key={reservation.id} className="flex flex-col">
+            <Card key={reservation.publicId} className="flex flex-col">
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-lg">Room {reservation.roomNumber}</CardTitle>
@@ -203,14 +221,24 @@ export default function MyReservationsPage() {
                   <Users className="h-4 w-4 text-primary" />
                   <span>{reservation.numberOfGuests} guest{reservation.numberOfGuests > 1 ? 's' : ''}</span>
                 </div>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <MapPin className="h-4 w-4 text-primary" />
-                  <span>{(reservation as any).installationName}</span>
-                </div>
                 <div className="flex items-center justify-between pt-2 border-t border-border">
                   <span className="text-muted-foreground">Total Price:</span>
                   <span className="font-semibold text-lg text-foreground">{reservation.totalPrice} {reservation.currency}</span>
                 </div>
+                {canCancelReservation(reservation) && (
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full text-destructive border-destructive/30 hover:bg-destructive/10"
+                      disabled={cancellingId === reservation.publicId}
+                      onClick={() => void handleCancelReservation(reservation.publicId)}
+                    >
+                      <XCircle className="h-4 w-4 mr-2" />
+                      {cancellingId === reservation.publicId ? "Cancelling..." : "Cancel Reservation"}
+                    </Button>
+                  </div>
+                )}
                 
                 {/* Feedback Section */}
                 {canLeaveFeedback(reservation) && (

@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { CalendarIcon, Users } from "lucide-react"
 import { format } from "date-fns"
 import { useToast } from "@/hooks/use-toast"
+import { apiClient, API_ENDPOINTS } from "@/lib/api"
 
 interface Room {
   id: string
@@ -57,54 +58,37 @@ export function RoomBookingModal({ room, isOpen, onClose }: RoomBookingModalProp
     setIsLoading(true)
 
     try {
-      // TODO: Replace with actual API call to Spring Boot backend
+      const checkInDate = format(date, "yyyy-MM-dd")
+      const nextDay = new Date(date)
+      nextDay.setDate(nextDay.getDate() + 1)
+      const checkOutDate = format(nextDay, "yyyy-MM-dd")
+
       const bookingData = {
-        roomId: room.id,
-        date: format(date, "yyyy-MM-dd"),
-        startTime,
-        endTime,
-        title,
-        description,
-        attendees: attendees
-          .split(",")
-          .map((email) => email.trim())
-          .filter(Boolean),
+        roomPublicId: String((room as any).publicId ?? room.id),
+        checkIn: checkInDate,
+        checkOut: checkOutDate,
+        numberOfGuests: Math.max(1, attendees.split(",").map((e) => e.trim()).filter(Boolean).length || 1),
+        currency: "USD",
+        pointsUsed: 0,
       }
 
-      const response = await fetch("/api/bff/client/reservations", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(bookingData),
-      })
+      await apiClient.post(API_ENDPOINTS.CLIENT_RESERVATIONS.CREATE, bookingData)
 
-      if (response.ok) {
-        toast({
-          title: "Booking confirmed",
-          description: `${room.name} has been booked for ${format(date, "MMM dd, yyyy")} from ${startTime} to ${endTime}`,
-        })
-        onClose()
-        // Reset form
-        setDate(undefined)
-        setStartTime("")
-        setEndTime("")
-        setTitle("")
-        setDescription("")
-        setAttendees("")
-      } else {
-        const error = await response.json()
-        toast({
-          title: "Booking failed",
-          description: error.message || "Unable to book the room",
-          variant: "destructive",
-        })
-      }
-    } catch (error) {
       toast({
-        title: "Error",
-        description: "Something went wrong. Please try again.",
+        title: "Booking confirmed",
+        description: `${room.name} has been booked for ${format(date, "MMM dd, yyyy")}`,
+      })
+      onClose()
+      setDate(undefined)
+      setStartTime("")
+      setEndTime("")
+      setTitle("")
+      setDescription("")
+      setAttendees("")
+    } catch (error: any) {
+      toast({
+        title: "Booking failed",
+        description: error?.message || "Unable to book the room",
         variant: "destructive",
       })
     } finally {

@@ -17,7 +17,8 @@ import {
   Shield
 } from 'lucide-react'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
-import { apiClient, API_ENDPOINTS, User as UserType, loyaltyApi, authApi } from '@/lib/api'
+import { apiClient, API_ENDPOINTS, User as UserType, authApi } from '@/lib/api'
+import { CANONICAL_ASSIGNABLE_ROLES, getRoleLabel, normalizeRoleForDisplay, type CanonicalRole } from '@/lib/rbac'
 
 export function UserManagement() {
   const [users, setUsers] = useState<UserType[]>([])
@@ -36,7 +37,7 @@ export function UserManagement() {
     phone: '',
     address: '',
     birthDate: '',
-    role: 'CLIENT' as 'ADMIN' | 'EMPLOYEE' | 'CLIENT',
+    role: 'CLIENT' as CanonicalRole,
     password: ''
   })
   const [editFormData, setEditFormData] = useState({
@@ -46,7 +47,7 @@ export function UserManagement() {
     phone: '',
     address: '',
     birthDate: '',
-    role: 'CLIENT' as 'ADMIN' | 'EMPLOYEE' | 'CLIENT'
+    role: 'CLIENT' as CanonicalRole
   })
 
   useEffect(() => {
@@ -69,7 +70,7 @@ export function UserManagement() {
         phone: user.phone || '+1 (555) 000-0000',
         address: user.address || '123 User Street, User City, UC 12345',
         birthDate: user.birthDate || '1990-01-01',
-        role: user.role,
+        role: normalizeRoleForDisplay(user.role),
         createdAt: user.createdAt,
         updatedAt: user.updatedAt
       }))
@@ -87,21 +88,22 @@ export function UserManagement() {
     const matchesSearch = user.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          user.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          user.email.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesRole = selectedRole === 'all' || user.role === selectedRole
+    const matchesRole =
+      selectedRole === 'all' ||
+      user.role === selectedRole ||
+      normalizeRoleForDisplay(user.role) === selectedRole
     return matchesSearch && matchesRole
   })
 
   const getRoleIcon = (role: string) => {
-    switch (role) {
-      case 'ADMIN':
-        return <Shield className="h-4 w-4" />
-      case 'EMPLOYEE':
-        return <UserCheck className="h-4 w-4" />
-      case 'CLIENT':
-        return <User className="h-4 w-4" />
-      default:
-        return <User className="h-4 w-4" />
+    const canonical = normalizeRoleForDisplay(role)
+    if (canonical === 'SUPER_ADMIN' || canonical === 'PROPERTY_MANAGER' || canonical === 'AUDITOR') {
+      return <Shield className="h-4 w-4" />
     }
+    if (canonical !== 'CLIENT' && canonical !== 'GUEST') {
+      return <UserCheck className="h-4 w-4" />
+    }
+    return <User className="h-4 w-4" />
   }
 
   const getRoleBadgeVariant = (role: string) => {
@@ -127,7 +129,7 @@ export function UserManagement() {
         phone: user.phone || '',
         address: user.address || '',
         birthDate: user.birthDate || '',
-        role: user.role
+        role: normalizeRoleForDisplay(user.role)
       })
       setSelectedUser(user)
       setShowEditForm(true)
@@ -315,14 +317,12 @@ export function UserManagement() {
                 className="px-3 py-2 border border-border rounded-md bg-background text-foreground"
               >
                 <option value="all">All Roles</option>
-                <option value="ADMIN">Admin</option>
-                <option value="EMPLOYEE">Employee</option>
-                <option value="CLIENT">Client</option>
+                {CANONICAL_ASSIGNABLE_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {getRoleLabel(role)}
+                  </option>
+                ))}
               </select>
-              <Button variant="outline">
-                <Filter className="h-4 w-4 mr-2" />
-                Filter
-              </Button>
             </div>
           </div>
         </CardContent>
@@ -331,7 +331,7 @@ export function UserManagement() {
       {/* Users Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredUsers.map((user) => (
-          <Card key={user.id} className={COMPONENT_TEMPLATES.cardHover}>
+          <Card key={user.publicId ?? user.id} className={COMPONENT_TEMPLATES.cardHover}>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
@@ -495,9 +495,11 @@ export function UserManagement() {
                     className="w-full p-2 border rounded-md"
                     required
                   >
-                    <option value="CLIENT">Client</option>
-                    <option value="EMPLOYEE">Employee</option>
-                    <option value="ADMIN">Admin</option>
+                    {CANONICAL_ASSIGNABLE_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {getRoleLabel(role)}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -601,9 +603,11 @@ export function UserManagement() {
                     className="w-full p-2 border rounded-md"
                     required
                   >
-                    <option value="CLIENT">Client</option>
-                    <option value="EMPLOYEE">Employee</option>
-                    <option value="ADMIN">Admin</option>
+                    {CANONICAL_ASSIGNABLE_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {getRoleLabel(role)}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

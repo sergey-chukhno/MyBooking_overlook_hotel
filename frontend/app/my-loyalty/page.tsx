@@ -52,14 +52,20 @@ export default function MyLoyaltyPage() {
     return true
   })
 
-  // Calculate totals from transactions
-  const totalPointsEarned = transactions
-    .filter(t => t.type === "EARN")
-    .reduce((sum, t) => sum + t.points, 0)
+  // Calculate net totals from transactions (subtract CLAWBACK reversals from earned total)
+  const totalPointsEarned = Math.max(
+    0,
+    transactions
+      .filter(t => t.type === "EARN")
+      .reduce((sum, t) => sum + Math.abs(t.points), 0) -
+      transactions
+        .filter(t => t.type === "CLAWBACK")
+        .reduce((sum, t) => sum + Math.abs(t.points), 0),
+  )
 
   const totalPointsRedeemed = transactions
     .filter(t => t.type === "REDEEM")
-    .reduce((sum, t) => sum + t.points, 0)
+    .reduce((sum, t) => sum + Math.abs(t.points), 0)
 
   const getTransactionIcon = (type: string) => {
     switch (type) {
@@ -204,11 +210,17 @@ export default function MyLoyaltyPage() {
               ) : (
                 <div className="space-y-4">
                   {filteredTransactions.map((transaction) => (
-                    <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
+                    <div key={transaction.publicId ?? transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
                       <div className="flex items-center gap-3">
                         {getTransactionIcon(transaction.type)}
                         <div>
-                          <p className="font-medium">{transaction.type === "EARN" ? "Points Earned" : "Points Redeemed"}</p>
+                          <p className="font-medium">
+                            {transaction.type === "EARN"
+                              ? "Points Earned"
+                              : transaction.type === "CLAWBACK"
+                                ? "Points Clawed Back (Cancellation)"
+                                : "Points Redeemed"}
+                          </p>
                           <p className="text-sm text-muted-foreground">
                             {new Date(transaction.createdAt).toLocaleDateString()} at{" "}
                             {new Date(transaction.createdAt).toLocaleTimeString()}

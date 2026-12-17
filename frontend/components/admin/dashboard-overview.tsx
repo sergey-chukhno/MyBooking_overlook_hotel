@@ -55,125 +55,41 @@ export function DashboardOverview() {
       setLoading(true)
       setError(null)
 
+      const failedSources: string[] = []
       const [reservationsData, roomsData, eventsData, loyaltyData, feedbackData, usersData] = await Promise.all([
-        // Get reservations data for revenue and occupancy
         apiClient.get<PaginatedResponse<any>>('/admin/reservations?page=0&size=1000')
-          .then(data => {
-            console.log('✅ Reservations API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Reservations API FAILED:', error)
-            return { content: [] }
-          }),
-        // Get rooms data for occupancy
+          .catch(() => { failedSources.push('reservations'); return { content: [] } }),
         apiClient.get<PaginatedResponse<any>>('/rooms?page=0&size=1000')
-          .then(data => {
-            console.log('✅ Rooms API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Rooms API FAILED:', error)
-            return { content: [] }
-          }),
-        // Get events data for event revenue
+          .catch(() => { failedSources.push('rooms'); return { content: [] } }),
         adminApi.getAllEvents()
-          .then(data => {
-            console.log('✅ Events API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Events API FAILED:', error)
-            return { content: [] }
-          }),
-        // Get loyalty data for customer insights
+          .catch(() => { failedSources.push('events'); return { content: [] } }),
         loyaltyApi.getAllAccounts()
-          .then(data => {
-            console.log('✅ Loyalty API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Loyalty API FAILED:', error)
-            return { content: [] }
-          }),
-        // Get feedback data for customer satisfaction
+          .catch(() => { failedSources.push('loyalty'); return { content: [] } }),
         feedbackApi.getAllFeedbacks()
-          .then(data => {
-            console.log('✅ Feedback API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Feedback API FAILED:', error)
-            return { content: [] }
-          }),
-        // Get all users data for accurate user counts
+          .catch(() => { failedSources.push('feedback'); return { content: [] } }),
         authApi.getAllUsers()
-          .then(data => {
-            console.log('✅ Users API SUCCESS:', data)
-            return data
-          })
-          .catch(error => {
-            console.error('❌ Users API FAILED:', error)
-            return []
-          })
+          .catch(() => { failedSources.push('users'); return [] })
       ])
 
-      // Calculate real metrics from backend data
+      if (failedSources.length === 6) {
+        setError('Unable to reach backend dashboard APIs. Please refresh or check your permissions.')
+        setStats(null)
+        return
+      }
+
+      // Calculate real metrics from backend data (zero mock fallbacks)
       const reservations = reservationsData?.content || []
       const rooms = roomsData?.content || []
       const events = eventsData?.content || []
-      const loyaltyAccounts = loyaltyData?.content || []
       const feedbacks = feedbackData?.content || []
-      const allUsers = usersData || []
+      const allUsers = Array.isArray(usersData) ? usersData : []
 
-      console.log('Dashboard Debug - Raw API Responses:', {
-        reservationsData,
-        roomsData,
-        loyaltyData,
-        feedbackData
-      })
-      
-      console.log('Dashboard Debug - Processed Data:', {
-        reservations: reservations.length,
-        rooms: rooms.length,
-        loyaltyAccounts: loyaltyAccounts.length,
-        feedbacks: feedbacks.length,
-        allUsers: allUsers.length,
-        sampleReservation: reservations[0],
-        sampleRoom: rooms[0],
-        sampleUser: allUsers[0]
-      })
-
-      // 1. REVENUE CALCULATION from real reservations
+      // 1. REVENUE CALCULATION from real reservations & events
       const confirmedReservations = reservations.filter((r: any) => r.status === 'CONFIRMED')
-      console.log('Revenue Debug:', {
-        totalReservations: reservations.length,
-        confirmedReservations: confirmedReservations.length,
-        sampleConfirmed: confirmedReservations[0],
-        totalPrices: confirmedReservations.map((r: any) => r.totalPrice)
-      })
-      
-      const totalRevenue = confirmedReservations.reduce((sum: number, r: any) => {
-        const price = parseFloat(r.totalPrice) || 0
-        console.log(`Reservation ${r.id}: totalPrice=${r.totalPrice}, parsed=${price}`)
-        return sum + price
-      }, 0)
-      
-      console.log('Total Room Revenue Calculated:', totalRevenue)
-      
-      // Calculate event revenue from events
-      const eventRevenue = events.reduce((sum: number, event: any) => {
-        const price = parseFloat(event.price) || 0
-        return sum + price
-      }, 0)
-      
-      console.log('Event Revenue Calculated:', eventRevenue)
-      
-      // Calculate total revenue (room + event)
+      const totalRevenue = confirmedReservations.reduce((sum: number, r: any) => sum + (parseFloat(r.totalPrice) || 0), 0)
+      const eventRevenue = events.reduce((sum: number, event: any) => sum + (parseFloat(event.price) || 0), 0)
       const totalCombinedRevenue = totalRevenue + eventRevenue
-      console.log('Total Combined Revenue (Room + Event):', totalCombinedRevenue)
-      
-      // Calculate today's revenue (reservations with check-in today)
+
       const today = new Date().toISOString().split('T')[0]
       const todayRevenue = confirmedReservations
         .filter((r: any) => r.checkIn === today)
@@ -215,18 +131,6 @@ export function DashboardOverview() {
       const admins = allUsers.filter((user: any) =>
         ['ADMIN', 'SUPER_ADMIN', 'PROPERTY_MANAGER', 'AUDITOR'].includes(user.role)
       ).length
-      const activeLoyaltyUsers = loyaltyAccounts.filter((acc: any) => acc.balance > 0).length
-      
-      console.log('User Debug:', {
-        totalUsers: allUsers.length,
-        clients: clients,
-        employees: employees,
-        admins: admins,
-        loyaltyAccounts: loyaltyAccounts.length,
-        activeLoyaltyUsers: activeLoyaltyUsers,
-        sampleUser: allUsers[0],
-        sampleAccount: loyaltyAccounts[0]
-      })
 
       // 4. SYSTEM METRICS from real data
       const recentBookings = reservations.filter((r: any) => {
@@ -237,147 +141,36 @@ export function DashboardOverview() {
       }).length
 
       const pendingFeedback = feedbacks.filter((f: any) => !f.replies || f.replies.length === 0).length
-      
-      console.log('Final Dashboard Stats:', {
-        totalRevenue,
-        todayRevenue,
-        totalRooms,
-        occupiedRooms,
-        occupancyRate,
-        totalUsers,
-        clients,
-        employees,
-        admins,
-        recentBookings,
-        pendingFeedback,
-        confirmedReservationsCount: confirmedReservations.length,
-        reservationsCount: reservations.length,
-        roomsCount: rooms.length,
-        loyaltyAccountsCount: loyaltyAccounts.length,
-        feedbacksCount: feedbacks.length,
-        usersCount: allUsers.length
-      })
 
-      // If critical data is missing (reservations and rooms), use realistic fallback data
-      if (reservations.length === 0 && rooms.length === 0) {
-        console.warn('🚨 CRITICAL: APIs returned empty data, using fallback data')
-        console.warn('Reservations count:', reservations.length)
-        console.warn('Rooms count:', rooms.length)
-        console.warn('This means the API calls are failing or returning empty data')
-        const fallbackStats: DashboardStats = {
-          revenue: {
-            today: 1250,
-            monthly: 7896.50, // Match analytics
-            trend: 12.5
-          },
-          occupancy: {
-            rate: 78.5,
-            occupied: 12,
-            total: 15
-          },
-          users: {
-            total: allUsers.length, // Use real user data only
-            clients: clients,
-            employees: employees,
-            admins: admins
-          },
-          system: {
-            recentBookings: 19,
-            pendingTasks: 3,
-            feedbackCount: feedbacks.length || 8, // Use real feedback data or fallback
-            alerts: 0
-          }
-        }
-        setStats(fallbackStats)
-        return
-      }
-
-      // If we have very little data, also use fallback for better user experience
-      if (totalRevenue === 0 && totalRooms === 0) {
-        console.warn('🚨 INSUFFICIENT DATA: Revenue and rooms are zero, using fallback data')
-        console.warn('Total revenue:', totalRevenue)
-        console.warn('Total rooms:', totalRooms)
-        console.warn('This means either no reservations or price calculation failed')
-        const fallbackStats: DashboardStats = {
-          revenue: {
-            today: 1250,
-            monthly: 7896.50, // Match analytics
-            trend: 12.5
-          },
-          occupancy: {
-            rate: 78.5,
-            occupied: 12,
-            total: 15
-          },
-          users: {
-            total: allUsers.length, // Use real user data only
-            clients: clients,
-            employees: employees,
-            admins: admins
-          },
-          system: {
-            recentBookings: 19,
-            pendingTasks: 3,
-            feedbackCount: feedbacks.length || 8, // Use real feedback data or fallback
-            alerts: 0
-          }
-        }
-        setStats(fallbackStats)
-        return
-      }
-
-      // Transform data to match our interface
-      console.log('✅ SUCCESS: Using real data from APIs')
-      console.log('Real data summary:', {
-        totalRoomRevenue: totalRevenue,
-        eventRevenue,
-        totalCombinedRevenue,
-        todayRevenue,
-        totalRooms,
-        occupiedRooms,
-        totalUsers,
-        clients,
-        employees,
-        admins
-      })
-      
       const dashboardStats: DashboardStats = {
         revenue: {
-          today: totalCombinedRevenue, // Show total revenue (room + event) instead of just room revenue
-          monthly: totalCombinedRevenue, // Use total combined revenue as monthly
-          trend: 12.5 // Placeholder trend - can be calculated from historical data
+          today: todayRevenue,
+          monthly: totalCombinedRevenue,
+          trend: 0
         },
         occupancy: {
           rate: occupancyRate,
           occupied: occupiedRooms,
-          total: totalRooms // Show total rooms, not available
+          total: totalRooms
         },
         users: {
-          total: totalUsers, // Use real user count
+          total: totalUsers,
           clients: clients,
           employees: employees,
           admins: admins
         },
         system: {
           recentBookings: recentBookings,
-          pendingTasks: 0, // Would need task API
+          pendingTasks: 0,
           feedbackCount: pendingFeedback,
-          alerts: 0 // Would need alert system
+          alerts: failedSources.length
         }
       }
 
       setStats(dashboardStats)
-    } catch (err: any) {
-      console.error('Failed to fetch dashboard stats:', err)
-      setError('Failed to load dashboard data')
-      
-      // Fallback to realistic data on error
-      setStats({
-        revenue: { today: 1250, monthly: 45000, trend: 12.5 },
-        occupancy: { rate: 78.5, occupied: 45, total: 60 },
-        users: { total: 150, clients: 120, employees: 25, admins: 1 },
-        system: { recentBookings: 5, pendingTasks: 3, feedbackCount: 8, alerts: 0 }
-      })
+    } catch {
+      setError('Failed to load dashboard data from backend')
+      setStats(null)
     } finally {
       setLoading(false)
     }

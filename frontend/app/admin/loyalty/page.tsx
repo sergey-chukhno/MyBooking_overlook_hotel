@@ -24,8 +24,17 @@ import Link from "next/link"
 import { loyaltyApi } from "@/lib/api"
 import type { LoyaltyAccount, LoyaltyTransaction } from "@/lib/api"
 import { toast } from "sonner"
+import { ProtectedRoute } from "@/components/protected-route"
 
 export default function AdminLoyaltyPage() {
+  return (
+    <ProtectedRoute requiredRole="ADMIN">
+      <AdminLoyaltyContent />
+    </ProtectedRoute>
+  )
+}
+
+function AdminLoyaltyContent() {
   const [accounts, setAccounts] = useState<LoyaltyAccount[]>([])
   const [transactions, setTransactions] = useState<LoyaltyTransaction[]>([])
   const [loading, setLoading] = useState(true)

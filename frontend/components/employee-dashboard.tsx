@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -18,11 +19,14 @@ import {
   Filter
 } from "lucide-react"
 import EnhancedEmployeeCalendar from "@/components/enhanced-employee-calendar"
-import { employeeDashboardApi, EmployeeStats, TodayTask, Announcement } from "@/lib/api"
+import { employeeDashboardApi, announcementApi, EmployeeStats, TodayTask, Announcement } from "@/lib/api"
+import { useAuth } from "@/components/auth-provider"
 
 // Removed Notification interface - notifications don't exist in backend
 
 export default function EmployeeDashboard() {
+  const router = useRouter()
+  const { user, logout } = useAuth()
   const [stats, setStats] = useState<EmployeeStats>({
     shiftsThisWeek: 0,
     pendingTasks: 0,
@@ -46,28 +50,24 @@ export default function EmployeeDashboard() {
       setIsLoading(true)
       setError(null)
       
-      // Fetch real data from backend (announcements not implemented yet)
-      const [statsData, tasksData] = await Promise.all([
+      // Fetch real data from backend
+      const [statsData, tasksData, announcementsPage] = await Promise.all([
         employeeDashboardApi.getStats(),
-        employeeDashboardApi.getTodayTasks()
+        employeeDashboardApi.getTodayTasks(),
+        announcementApi.getVisibleAnnouncements(0, 5).catch(() => ({ content: [] }))
       ])
       
       setStats(statsData)
       setTodayTasks(tasksData)
+      setAnnouncements(Array.isArray(announcementsPage?.content) ? announcementsPage.content : [])
       
-      // Set empty announcements for now (endpoint not implemented)
-      setAnnouncements([])
-      
-    } catch (error) {
-      console.error('Error fetching employee data:', error)
+    } catch {
       setError('Failed to load dashboard data. Please try again.')
-      
-      // Set fallback data on error
       setStats({
         shiftsThisWeek: 0,
         pendingTasks: 0,
         trainingStatus: 'NONE',
-        leaveBalance: 20,
+        leaveBalance: 0,
         totalShifts: 0,
         completedTasks: 0,
         pendingLeaveRequests: 0
@@ -134,10 +134,14 @@ export default function EmployeeDashboard() {
             <div className="flex items-center">
               <h1 className="text-xl font-semibold text-gray-900">Employee Dashboard</h1>
             </div>
-            <div className="flex items-center space-x-4">
-              <Button variant="outline" size="sm">
+            <div className="flex items-center space-x-3">
+              <Button variant="outline" size="sm" onClick={() => router.push('/profile')}>
                 <Settings className="h-4 w-4 mr-2" />
-                Settings
+                Profile
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void logout()}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Log out
               </Button>
             </div>
           </div>
@@ -148,7 +152,7 @@ export default function EmployeeDashboard() {
         {/* Welcome Section */}
         <div className="mb-8">
           <h2 className="text-2xl font-bold text-gray-900">
-            Welcome back, Employee
+            Welcome back, {user?.firstName || 'Employee'}
           </h2>
           <p className="text-gray-600 mt-1">
             Here&apos;s what&apos;s happening with your schedule today
@@ -329,7 +333,11 @@ export default function EmployeeDashboard() {
                     <p className="text-sm text-gray-500">No announcements available</p>
                   </div>
                 )}
-                <Button variant="outline" className="w-full">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => router.push('/employee/announcements')}
+                >
                   View All Announcements
                 </Button>
               </CardContent>
@@ -341,14 +349,18 @@ export default function EmployeeDashboard() {
                 <CardTitle className="text-lg">Quick Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button variant="outline" className="w-full justify-start">
+                <Button
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => router.push('/profile')}
+                >
                   <User className="h-4 w-4 mr-2" />
                   View Profile
                 </Button>
         <Button 
           variant="outline" 
           className="w-full justify-start"
-          onClick={() => window.location.href = '/employee/tasks'}
+          onClick={() => router.push('/employee/tasks')}
         >
           <CheckCircle className="h-4 w-4 mr-2" />
           View Tasks
@@ -356,7 +368,7 @@ export default function EmployeeDashboard() {
         <Button 
           variant="outline" 
           className="w-full justify-start"
-          onClick={() => window.location.href = '/employee/trainings'}
+          onClick={() => router.push('/employee/trainings')}
         >
           <BookOpen className="h-4 w-4 mr-2" />
           View Trainings
@@ -364,12 +376,16 @@ export default function EmployeeDashboard() {
         <Button 
           variant="outline" 
           className="w-full justify-start"
-          onClick={() => window.location.href = '/employee/leave'}
+          onClick={() => router.push('/employee/leave')}
         >
           <Calendar className="h-4 w-4 mr-2" />
           Request Leave
         </Button>
-                <Button variant="outline" className="w-full justify-start">
+                <Button
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => router.push('/employee/announcements')}
+                >
                   <Bell className="h-4 w-4 mr-2" />
                   View Announcements
                 </Button>
