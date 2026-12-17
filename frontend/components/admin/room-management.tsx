@@ -479,17 +479,7 @@ export function RoomManagement() {
                   if (fallbackIndex !== -1) {
                     e.currentTarget.src = roomTypeFallbacks[fallbackIndex]
                   } else {
-                    // If all fallbacks fail, show a beautiful placeholder
                     e.currentTarget.style.display = 'none'
-                    e.currentTarget.parentElement!.innerHTML = `
-                      <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 text-muted-foreground">
-                        <div class="text-center">
-                          <div class="text-6xl mb-4">🏨</div>
-                          <div class="text-lg font-semibold">${room.roomType} Room</div>
-                          <div class="text-sm">Room ${room.number}</div>
-                        </div>
-                      </div>
-                    `
                   }
                 }}
               />

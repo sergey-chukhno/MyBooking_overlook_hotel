@@ -123,9 +123,9 @@ describe("BFF API client runtime security contract (T-04, T-05, T-11)", () => {
 
     const calledUrls = fetchMock.mock.calls.map(([u]) => String(u));
     expect(calledUrls).toEqual([
-      `/api/bff/client/reservations/${uuid}/cancel`,
+      `/api/bff/client/reservations/${uuid}`,
       `/api/bff/employee/tasks/${uuid}`,
-      `/api/bff/events/installation/${uuid}?page=0&size=20`,
+      `/api/bff/events/by-installation/${uuid}?page=0&size=20`,
       `/api/bff/admin/employees/${uuid}`,
     ]);
   });

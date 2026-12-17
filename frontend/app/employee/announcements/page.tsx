@@ -11,6 +11,7 @@ import { Bell, MessageSquare, Clock, AlertTriangle, Info, CheckCircle, Send, Eye
 import EmployeeNavigation from "@/components/employee-navigation"
 import { useAuth } from "@/components/auth-provider"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { announcementApi, type Announcement as ApiAnnouncement } from "@/lib/api"
 
 interface Announcement {
   id: string
@@ -34,82 +35,65 @@ interface AnnouncementResponse {
   createdAt: string
 }
 
-const mockAnnouncements: Announcement[] = [
-  {
-    id: "1",
-    title: "New Safety Protocol Implementation",
-    content:
-      "Effective immediately, all employees must follow the updated safety protocols when handling equipment. Please review the attached guidelines and confirm your understanding by responding to this announcement.",
-    type: "urgent",
-    author: "Sarah Johnson",
-    authorRole: "Safety Manager",
-    createdAt: "2024-01-15T10:30:00Z",
+function mapApiAnnouncement(item: ApiAnnouncement): Announcement {
+  const typeMap: Record<string, Announcement["type"]> = {
+    URGENT: "urgent",
+    HIGH: "urgent",
+    MEDIUM: "warning",
+    LOW: "info",
+  }
+  return {
+    id: item.publicId,
+    title: item.title,
+    content: item.content,
+    type: typeMap[item.priority] ?? "info",
+    author: item.createdByName || "Hotel Management",
+    authorRole: item.targetRole || "Management",
+    createdAt: item.createdAt,
     isRead: false,
-    requiresResponse: true,
-    responses: [
-      {
-        id: "r1",
-        employeeId: "emp2",
-        employeeName: "Mike Chen",
-        content: "Understood. I've reviewed the new protocols and will implement them immediately.",
-        createdAt: "2024-01-15T11:00:00Z",
-      },
-    ],
-    readBy: ["emp2", "emp3"],
-  },
-  {
-    id: "2",
-    title: "Monthly Team Meeting - Tomorrow 10 AM",
-    content:
-      "Don't forget about our monthly operations review meeting tomorrow at 10 AM in Conference Room A. We'll be discussing Q1 performance metrics and upcoming projects.",
-    type: "info",
-    author: "David Wilson",
-    authorRole: "Operations Manager",
-    createdAt: "2024-01-14T16:45:00Z",
-    isRead: true,
-    requiresResponse: false,
-    readBy: ["emp1", "emp2", "emp3", "emp4"],
-  },
-  {
-    id: "3",
-    title: "System Maintenance Completed Successfully",
-    content:
-      "The scheduled system maintenance has been completed successfully. All systems are now fully operational. Thank you for your patience during the maintenance window.",
-    type: "success",
-    author: "IT Department",
-    authorRole: "System Administrator",
-    createdAt: "2024-01-14T08:00:00Z",
-    isRead: true,
-    requiresResponse: false,
-    readBy: ["emp1", "emp2", "emp3", "emp4", "emp5"],
-  },
-  {
-    id: "4",
-    title: "Upcoming Training Session - Equipment Handling",
-    content:
-      "Mandatory training session on new equipment handling procedures scheduled for Friday, January 19th at 2 PM. Please ensure your attendance as this training is required for all operations staff.",
-    type: "warning",
-    author: "HR Department",
-    authorRole: "Training Coordinator",
-    createdAt: "2024-01-13T14:20:00Z",
-    isRead: false,
-    requiresResponse: true,
+    requiresResponse: item.priority === "URGENT" || item.priority === "HIGH",
     responses: [],
-    readBy: ["emp3"],
-  },
-]
+    readBy: [],
+  }
+}
 
 export default function EmployeeAnnouncements() {
   const { user: employee, isLoading } = useAuth()
   const router = useRouter()
-  const [announcements, setAnnouncements] = useState<Announcement[]>(mockAnnouncements)
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [fetching, setFetching] = useState(true)
+  const [fetchError, setFetchError] = useState<string | null>(null)
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null)
   const [showAnnouncementDialog, setShowAnnouncementDialog] = useState(false)
   const [responseText, setResponseText] = useState("")
 
   useEffect(() => {
     if (!isLoading && !employee) {
-      router.push("/employee/login")
+      router.push("/login")
+      return
+    }
+    if (!isLoading && employee) {
+      let active = true
+      setFetching(true)
+      setFetchError(null)
+      announcementApi
+        .getVisibleAnnouncements(0, 50)
+        .then((page) => {
+          if (!active) return
+          const items = Array.isArray(page?.content) ? page.content.map(mapApiAnnouncement) : []
+          setAnnouncements(items)
+        })
+        .catch(() => {
+          if (!active) return
+          setFetchError("Failed to load announcements from backend.")
+          setAnnouncements([])
+        })
+        .finally(() => {
+          if (active) setFetching(false)
+        })
+      return () => {
+        active = false
+      }
     }
   }, [employee, isLoading, router])
 
@@ -149,11 +133,10 @@ export default function EmployeeAnnouncements() {
     }
   }
 
-  const handleAnnouncementClick = (announcement: Announcement) => {
+  const handleAnnouncementClick = async (announcement: Announcement) => {
     setSelectedAnnouncement(announcement)
     setShowAnnouncementDialog(true)
 
-    // Mark as read
     if (!announcement.isRead) {
       setAnnouncements((prev) =>
         prev.map((a) =>
@@ -161,27 +144,51 @@ export default function EmployeeAnnouncements() {
         ),
       )
     }
+
+    try {
+      const replies = await announcementApi.getReplies(announcement.id)
+      const mappedReplies: AnnouncementResponse[] = replies.map((r) => ({
+        id: r.publicId,
+        employeeId: r.userPublicId,
+        employeeName: r.authorName,
+        content: r.message,
+        createdAt: r.createdAt,
+      }))
+      setSelectedAnnouncement((prev) => (prev && prev.id === announcement.id ? { ...prev, responses: mappedReplies } : prev))
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === announcement.id ? { ...a, responses: mappedReplies } : a)),
+      )
+    } catch {
+      // Keep dialog open without faking replies
+    }
   }
 
-  const handleSubmitResponse = () => {
+  const handleSubmitResponse = async () => {
     if (!selectedAnnouncement || !responseText.trim()) return
 
-    const newResponse: AnnouncementResponse = {
-      id: `r${Date.now()}`,
-      employeeId: employee.publicId,
-      employeeName: `${employee.firstName} ${employee.lastName}`.trim() || employee.email,
-      content: responseText.trim(),
-      createdAt: new Date().toISOString(),
+    try {
+      const saved = await announcementApi.addReply(selectedAnnouncement.id, responseText.trim())
+      const newResponse: AnnouncementResponse = {
+        id: saved.publicId,
+        employeeId: saved.userPublicId,
+        employeeName: saved.authorName || `${employee.firstName} ${employee.lastName}`.trim() || employee.email,
+        content: saved.message,
+        createdAt: saved.createdAt,
+      }
+
+      setAnnouncements((prev) =>
+        prev.map((a) =>
+          a.id === selectedAnnouncement.id ? { ...a, responses: [...(a.responses || []), newResponse] } : a,
+        ),
+      )
+      setSelectedAnnouncement((prev) =>
+        prev ? { ...prev, responses: [...(prev.responses || []), newResponse] } : prev,
+      )
+      setResponseText("")
+      setShowAnnouncementDialog(false)
+    } catch {
+      setFetchError("Failed to submit reply.")
     }
-
-    setAnnouncements((prev) =>
-      prev.map((a) =>
-        a.id === selectedAnnouncement.id ? { ...a, responses: [...(a.responses || []), newResponse] } : a,
-      ),
-    )
-
-    setResponseText("")
-    setShowAnnouncementDialog(false)
   }
 
   const formatDate = (dateString: string) => {
@@ -220,8 +227,26 @@ export default function EmployeeAnnouncements() {
         </div>
 
         {/* Announcements List */}
+        {fetchError && (
+          <Card className="mb-4 border-red-200 bg-red-50">
+            <CardContent className="p-4 text-sm text-red-700">{fetchError}</CardContent>
+          </Card>
+        )}
         <div className="space-y-4">
-          {announcements.map((announcement) => (
+          {fetching ? (
+            <Card>
+              <CardContent className="p-6 text-center text-sm text-gray-500">
+                Loading announcements...
+              </CardContent>
+            </Card>
+          ) : announcements.length === 0 ? (
+            <Card>
+              <CardContent className="p-8 text-center text-sm text-gray-500">
+                No announcements published for your property yet.
+              </CardContent>
+            </Card>
+          ) : (
+            announcements.map((announcement) => (
             <Card
               key={announcement.id}
               className={`cursor-pointer transition-all hover:shadow-md border-l-4 ${getAnnouncementColor(announcement.type)} ${
@@ -274,7 +299,7 @@ export default function EmployeeAnnouncements() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+          )))}
         </div>
 
         {/* Announcement Details Dialog */}

@@ -146,8 +146,9 @@ export default function EmployeeTrainings() {
   }
 
   const getTrainingProgress = (training: EmployeeTrainingAssignment) => {
-    const startDate = new Date(training.assignedDate || training.assignedAt)
-    const endDate = new Date(training.trainingEndDate)
+    const startDate = new Date(training.startDate || training.assignedDate || training.assignedAt)
+    const endDateStr = training.endDate || training.trainingEndDate
+    const endDate = endDateStr ? new Date(endDateStr) : startDate
     const today = new Date()
     
     if (training.status === 'COMPLETED') return 100
@@ -280,11 +281,11 @@ export default function EmployeeTrainings() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Calendar className="h-4 w-4" />
-                        <span>Due: {formatDate(training.trainingEndDate)}</span>
+                        <span>Due: {formatDate(training.endDate || training.trainingEndDate || training.assignedAt)}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Award className="h-4 w-4" />
-                        <span>Updated: {formatDateTime(training.updatedAt)}</span>
+                        <span>Updated: {formatDateTime(training.updatedAt || training.assignedAt)}</span>
                       </div>
                     </div>
                     

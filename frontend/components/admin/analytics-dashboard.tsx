@@ -224,60 +224,9 @@ export function AnalyticsDashboard() {
         }
       })
       setLastUpdated(new Date())
-      
-      console.log('Analytics Data Set:', {
-        revenue: totalRevenue,
-        occupancy: occupancyRate,
-        customers: totalCustomers,
-        bookings: totalBookings,
-        events: totalEvents,
-        feedback: feedbacks.length
-      })
-      
-    } catch (error) {
-      console.error('Failed to fetch analytics data:', error)
-      toast.error("Failed to load analytics data")
-      
-      // Fallback to realistic data on error
-      setData({
-        revenue: {
-          total: 125000,
-          monthly: 15000,
-          daily: 500,
-          trend: 12.5
-        },
-        roomRevenue: 100000, // Add room revenue to fallback
-        occupancy: {
-          rate: 78.5,
-          totalRooms: 50,
-          occupiedRooms: 39,
-          trend: 5.2
-        },
-        customers: {
-          total: 1250,
-          newThisMonth: 45,
-          loyal: 320,
-          trend: 8.7
-        },
-        bookings: {
-          total: 850,
-          thisMonth: 65,
-          cancelled: 12,
-          trend: -2.1
-        },
-        events: {
-          total: 45,
-          thisMonth: 8,
-          revenue: 25000,
-          trend: 15.3
-        },
-        feedback: {
-          averageRating: 4.6,
-          totalReviews: 180,
-          positive: 165,
-          negative: 15
-        }
-      })
+    } catch {
+      toast.error("Failed to load analytics data from backend")
+      setData(null)
     } finally {
       setLoading(false)
     }

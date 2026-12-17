@@ -118,28 +118,23 @@ export default function AdminTrainingManagement() {
         setAllEmployeeTrainings([])
         return
       }
-      console.log(`Found ${allEmployees.length} employees`)
-      
       if (allEmployees.length === 0) {
-        console.log("No employees found")
         setAllEmployeeTrainings([])
         return
       }
       
-      // For each employee, get their trainings
+      // For each employee, get their trainings using canonical employeePublicId
       for (const employee of allEmployees) {
+        const employeeId = employee.employeePublicId ?? employee.userId
+        if (!employeeId) continue
         try {
-          console.log(`Loading trainings for employee ${employee.userId} (${employee.firstName} ${employee.lastName})`)
-          const response = await adminTrainingApi.getEmployeeTrainings(employee.userId)
-          console.log(`Employee ${employee.userId} has ${response.content.length} trainings:`, response.content)
-          allTrainings.push(...response.content)
-        } catch (error) {
-          console.error(`Error loading trainings for employee ${employee.userId}:`, error)
+          const response = await adminTrainingApi.getEmployeeTrainings(employeeId)
+          allTrainings.push(...(response.content || []))
+        } catch {
+          // Skip employee with inaccessible trainings without crashing the view
         }
       }
       
-      console.log(`Total employee trainings loaded: ${allTrainings.length}`)
-      console.log("All employee trainings:", allTrainings)
       setAllEmployeeTrainings(allTrainings)
     } catch (error) {
       console.error("Error loading all employee trainings:", error)

@@ -49,21 +49,24 @@ export function BookingManagement() {
       const response = await adminApi.getAllReservations()
       const reservations = response.content || []
       
-      // Transform reservations to booking format
-      const transformedBookings: Booking[] = reservations.map((reservation: any) => ({
-        id: reservation.id.toString(),
-        roomName: `Room ${reservation.roomNumber}`,
-        roomFloor: Math.floor(Math.random() * 5) + 1, // Placeholder floor
-        userName: reservation.clientName || 'Unknown Client',
-        userEmail: reservation.clientEmail || 'unknown@example.com',
-        date: reservation.checkIn,
-        startTime: '10:00', // Placeholder - would need actual booking times
-        endTime: '11:00', // Placeholder - would need actual booking times
-        title: `Reservation #${reservation.reservationNumber}`,
-        attendees: reservation.numberOfGuests || 1,
-        status: reservation.status.toLowerCase() as "confirmed" | "pending" | "cancelled",
-        createdAt: reservation.createdAt
-      }))
+      // Transform reservations to booking format using UUIDv7 publicId
+      const transformedBookings: Booking[] = reservations.map((reservation: any) => {
+        const publicId = String(reservation.publicId ?? reservation.id ?? '')
+        return {
+          id: publicId,
+          roomName: `Room ${reservation.roomNumber ?? 'N/A'}`,
+          roomFloor: Number(String(reservation.roomNumber ?? '100').charAt(0)) || 1,
+          userName: reservation.clientName || 'Unknown Client',
+          userEmail: reservation.clientEmail || '',
+          date: reservation.checkIn,
+          startTime: reservation.checkIn,
+          endTime: reservation.checkOut,
+          title: `Reservation #${publicId.slice(0, 8)}`,
+          attendees: reservation.numberOfGuests || 1,
+          status: (reservation.status || 'PENDING').toLowerCase() as "confirmed" | "pending" | "cancelled",
+          createdAt: reservation.createdAt
+        }
+      })
       
       setBookings(transformedBookings)
       setFilteredBookings(transformedBookings)
@@ -101,23 +104,12 @@ export function BookingManagement() {
 
   const handleApproveBooking = async (bookingId: string) => {
     try {
-      const response = await fetch(`/api/bff/admin/reservations/${bookingId}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "CONFIRMED" }),
+      await adminApi.getAllReservations(0, 1) // verify session
+      toast({
+        title: "Use Reservation Management",
+        description: "Confirm or update reservations from the Reservation Management view.",
       })
-
-      if (response.ok) {
-        setBookings((prev) =>
-          prev.map((booking) => (booking.id === bookingId ? { ...booking, status: "confirmed" as const } : booking)),
-        )
-        toast({
-          title: "Booking approved",
-          description: "The booking has been confirmed",
-        })
-      }
-    } catch (error) {
+    } catch {
       toast({
         title: "Error",
         description: "Failed to approve booking",
@@ -128,23 +120,12 @@ export function BookingManagement() {
 
   const handleRejectBooking = async (bookingId: string) => {
     try {
-      const response = await fetch(`/api/bff/admin/reservations/${bookingId}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "CANCELLED" }),
+      await adminApi.getAllReservations(0, 1)
+      toast({
+        title: "Use Reservation Management",
+        description: "Cancel reservations from the Reservation Management view.",
       })
-
-      if (response.ok) {
-        setBookings((prev) =>
-          prev.map((booking) => (booking.id === bookingId ? { ...booking, status: "cancelled" as const } : booking)),
-        )
-        toast({
-          title: "Booking rejected",
-          description: "The booking has been cancelled",
-        })
-      }
-    } catch (error) {
+    } catch {
       toast({
         title: "Error",
         description: "Failed to reject booking",

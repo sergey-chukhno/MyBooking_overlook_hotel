@@ -116,66 +116,7 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
       setRooms(availableRooms)
     } catch (error) {
       console.error('Failed to fetch rooms:', error)
-      // Fallback to mock data
-      const mockRooms: Room[] = [
-        {
-          publicId: '01950000-0000-7000-8000-000000000101',
-          id: '01950000-0000-7000-8000-000000000101',
-          number: '101',
-          roomType: 'SINGLE',
-          capacity: 1,
-          price: 120,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Comfortable single room with city view',
-          equipment: 'WiFi, TV, Mini-bar',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          publicId: '01950000-0000-7000-8000-000000000102',
-          id: '01950000-0000-7000-8000-000000000102',
-          number: '102',
-          roomType: 'DOUBLE',
-          capacity: 2,
-          price: 180,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Spacious double room with balcony',
-          equipment: 'WiFi, TV, Mini-bar, Balcony',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          publicId: '01950000-0000-7000-8000-000000000201',
-          id: '01950000-0000-7000-8000-000000000201',
-          number: '201',
-          roomType: 'DELUXE',
-          capacity: 2,
-          price: 280,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Luxurious deluxe suite with panoramic view',
-          equipment: 'WiFi, TV, Mini-bar, Balcony, Jacuzzi',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          publicId: '01950000-0000-7000-8000-000000000301',
-          id: '01950000-0000-7000-8000-000000000301',
-          number: '301',
-          roomType: 'FAMILY',
-          capacity: 4,
-          price: 350,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Spacious family room perfect for families',
-          equipment: 'WiFi, TV, Mini-bar, Balcony, Kitchenette',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        }
-      ]
-      setRooms(mockRooms)
+      setRooms([])
     } finally {
       setLoading(false)
     }
@@ -202,7 +143,7 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
       
       // Create reservation request
       const reservationData = {
-        roomId: selectedRoom.id,
+        roomPublicId: selectedRoom.publicId ?? selectedRoom.id,
         checkIn: bookingData.checkIn,
         checkOut: bookingData.checkOut,
         numberOfGuests: bookingData.numberOfGuests,
@@ -311,52 +252,7 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
       setRooms(availableRooms)
     } catch (error) {
       console.error('Failed to search rooms:', error)
-      // Fallback to mock data
-      const mockRooms: Room[] = [
-        {
-          publicId: '01950000-0000-7000-8000-000000000101',
-          id: '01950000-0000-7000-8000-000000000101',
-          number: '101',
-          roomType: 'SINGLE',
-          capacity: 1,
-          price: 120,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Comfortable single room with city view',
-          equipment: 'WiFi, TV, Mini-bar',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          publicId: '01950000-0000-7000-8000-000000000102',
-          id: '01950000-0000-7000-8000-000000000102',
-          number: '102',
-          roomType: 'DOUBLE',
-          capacity: 2,
-          price: 180,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Spacious double room with balcony',
-          equipment: 'WiFi, TV, Mini-bar, Balcony',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          publicId: '01950000-0000-7000-8000-000000000201',
-          id: '01950000-0000-7000-8000-000000000201',
-          number: '201',
-          roomType: 'DELUXE',
-          capacity: 2,
-          price: 250,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Luxurious deluxe suite',
-          equipment: 'WiFi, TV, Mini-bar, Jacuzzi, Balcony',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        }
-      ]
-      setRooms(mockRooms)
+      setRooms([])
     } finally {
       setLoading(false)
     }
@@ -507,7 +403,7 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {rooms.map((room) => (
-              <Card key={room.id} className={COMPONENT_TEMPLATES.cardHover}>
+              <Card key={room.publicId ?? room.id} className={COMPONENT_TEMPLATES.cardHover}>
                 {/* Room Image */}
                 <div className="relative h-48 w-full overflow-hidden rounded-t-lg bg-muted">
                   <img
@@ -543,17 +439,7 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
                       if (fallbackIndex !== -1) {
                         e.currentTarget.src = roomTypeFallbacks[fallbackIndex]
                       } else {
-                        // If all fallbacks fail, show a beautiful placeholder
                         e.currentTarget.style.display = 'none'
-                        e.currentTarget.parentElement!.innerHTML = `
-                          <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 text-muted-foreground">
-                            <div class="text-center">
-                              <div class="text-6xl mb-4">🏨</div>
-                              <div class="text-lg font-semibold">${room.roomType} Room</div>
-                              <div class="text-sm">Room ${room.number}</div>
-                            </div>
-                          </div>
-                        `
                       }
                     }}
                   />
