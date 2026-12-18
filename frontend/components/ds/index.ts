@@ -14,6 +14,13 @@ export type {
 export { CommandPalette, getCommandDestinationsForRole } from "./command-palette"
 export type { CommandDestination, CommandPaletteProps } from "./command-palette"
 
+export { FloorRoomGrid } from "./floor-room-grid"
+export type {
+  FloorRoomGridProps,
+  FloorRoomTile,
+  RoomKeycapStatus,
+} from "./floor-room-grid"
+
 export { WorkspaceShell } from "./workspace-shell"
 export type {
   WorkspaceNavGroup,

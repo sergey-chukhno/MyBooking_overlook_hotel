@@ -109,9 +109,9 @@ export function EnterpriseDataTable<TData extends RowData>({
   const pageCount = Math.max(table.getPageCount(), 1)
 
   return (
-    <div className={cn("ds-luminous-card overflow-hidden rounded-xl", className)}>
+    <div className={cn("ds-3d-card overflow-hidden rounded-[20px]", className)}>
       {/* Toolbar */}
-      <div className="flex flex-col gap-3 border-b border-border/80 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-border/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -126,7 +126,7 @@ export function EnterpriseDataTable<TData extends RowData>({
             }}
             placeholder={searchPlaceholder ?? t("table.search")}
             aria-label={searchPlaceholder ?? t("table.search")}
-            className="h-9 w-full rounded-lg border border-input bg-background/80 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
+            className="ds-3d-recessed h-9 w-full rounded-xl pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25"
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
@@ -234,7 +234,7 @@ export function EnterpriseDataTable<TData extends RowData>({
                   table.getRowModel().rows.map((row) => (
                     <tr
                       key={row.id}
-                      className="hover:bg-muted/35 transition-colors duration-100"
+                      className="hover:bg-[#E08E45]/[0.06] transition-colors duration-150"
                     >
                       {row.getAllCells().map((cell) => (
                         <td key={cell.id} className="px-4 py-3 align-middle text-foreground">

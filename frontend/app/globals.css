@@ -3,85 +3,121 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * MyBooking Overlook — Dual-Mode Enterprise Design System (DS-001)
- * Light (:root) = Warm Alabaster Luxury Hospitality
- * Dark  (.dark) = Obsidian Slate Operations & Control Room
- */
+/* ============================================================================
+ * MyBooking Overlook — DS-001 Dual-Mode Enterprise Design System
+ * Variant C2 (Liquid Smoked Glass & Warm Amber — Dark Default)
+ * Variant C4 (Sculpted Titanium & Burnished Copper — Light Counterpart)
+ * ============================================================================ */
+
 :root {
-  --background: #faf8f5;
-  --foreground: #0f172a;
+  /* Light Mode — Variant C4: Sculpted Porcelain-Titanium & Burnished Copper */
+  --background: #eff1f5;
+  --foreground: #14171f;
+
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #14171f;
+  --surface-elevated: #f8f9fb;
+
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0f172a;
-  --primary-foreground: #faf8f5;
-  --secondary: #f2efe9;
-  --secondary-foreground: #0f172a;
-  --muted: #f2efe9;
-  --muted-foreground: #5c6470;
-  --accent: #b8924a;
+  --popover-foreground: #14171f;
+
+  --primary: #1b1e26;
+  --primary-foreground: #f8f9fb;
+
+  --secondary: #e6e9f0;
+  --secondary-foreground: #14171f;
+
+  --muted: #e6e9f0;
+  --muted-foreground: #5a6275;
+
+  --accent: #c9732b;
   --accent-foreground: #ffffff;
+  --accent-copper: #c9732b;
+  --accent-copper-bright: #e08e45;
+
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e6e1d8;
-  --input: #ffffff;
-  --ring: #b8924a;
-  --chart-1: #0f172a;
-  --chart-2: #b8924a;
-  --chart-3: #059669;
+
+  --border: #dde1ea;
+  --input: #d5dae5;
+  --ring: #c9732b;
+
+  /* Data Visualization (Recharts) */
+  --chart-1: #c9732b;
+  --chart-2: #1f6f5b;
+  --chart-3: #3b82f6;
   --chart-4: #d97706;
-  --chart-5: #64748b;
-  --radius: 0.5rem;
-  --sidebar: #111827;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #b8924a;
-  --sidebar-primary-foreground: #090d16;
-  --sidebar-accent: #1e293b;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #b8924a;
+  --chart-5: #e11d48;
+
+  /* Floating Detached Sidebar Island — C4 Light */
+  --sidebar: #fcfcfd;
+  --sidebar-foreground: #14171f;
+  --sidebar-primary: #1b1e26;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef0f5;
+  --sidebar-accent-foreground: #14171f;
+  --sidebar-border: #dfe3ec;
+  --sidebar-ring: #c9732b;
+
+  --radius: 1rem;
 }
 
 .dark {
-  --background: #090d16;
-  --foreground: #f1f5f9;
-  --card: #111827;
-  --card-foreground: #f1f5f9;
-  --popover: #0f172a;
-  --popover-foreground: #f1f5f9;
-  --primary: #d4a853;
-  --primary-foreground: #090d16;
-  --secondary: #161f30;
-  --secondary-foreground: #f1f5f9;
-  --muted: #161f30;
-  --muted-foreground: #94a3b8;
-  --accent: #d4a853;
-  --accent-foreground: #090d16;
+  /* Dark Mode — Variant C2: Liquid Smoked Glass & Warm Burnished Copper */
+  --background: #090b10;
+  --foreground: #f4f6fa;
+
+  --card: #12151d;
+  --card-foreground: #f4f6fa;
+  --surface-elevated: #181c26;
+
+  --popover: #141821;
+  --popover-foreground: #f4f6fa;
+
+  --primary: #e08e45;
+  --primary-foreground: #0b0d12;
+
+  --secondary: #1b202c;
+  --secondary-foreground: #f4f6fa;
+
+  --muted: #171b24;
+  --muted-foreground: #8f98ad;
+
+  --accent: #e08e45;
+  --accent-foreground: #0b0d12;
+  --accent-copper: #e08e45;
+  --accent-copper-bright: #f0a45d;
+
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #1e293b;
-  --input: #161f30;
-  --ring: #d4a853;
-  --chart-1: #d4a853;
-  --chart-2: #10b981;
-  --chart-3: #38bdf8;
-  --chart-4: #f59e0b;
-  --chart-5: #94a3b8;
-  --sidebar: #060911;
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-primary: #d4a853;
-  --sidebar-primary-foreground: #090d16;
-  --sidebar-accent: #111827;
+
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: #e08e45;
+
+  /* Data Visualization (Recharts) */
+  --chart-1: #e08e45;
+  --chart-2: #34d399;
+  --chart-3: #60a5fa;
+  --chart-4: #fbbf24;
+  --chart-5: #fb7185;
+
+  /* Floating Detached Sidebar Island — C2 Dark */
+  --sidebar: #0e1118;
+  --sidebar-foreground: #eef1f7;
+  --sidebar-primary: #e08e45;
+  --sidebar-primary-foreground: #0b0d12;
+  --sidebar-accent: rgba(224, 142, 69, 0.14);
   --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #d4a853;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #e08e45;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display), "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ui), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -106,10 +142,13 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
+
+  --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -124,44 +163,238 @@
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased selection:bg-[#e08e45]/25 selection:text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Subtle ambient copper vignette in Dark Mode */
+  .dark body {
+    background-image:
+      radial-gradient(60% 45% at 50% 0%, rgba(224, 142, 69, 0.06) 0%, transparent 70%),
+      radial-gradient(40% 35% at 88% 12%, rgba(224, 142, 69, 0.04) 0%, transparent 65%);
+    background-attachment: fixed;
   }
 }
 
-/* DS-001 Enterprise Craft Utilities */
-.font-editorial {
-  font-family: Georgia, "Times New Roman", serif;
+/* ============================================================================
+ * Tactile 3D Hardware Depth, Rounded Surfaces & Subtle Micro-Animations
+ * ============================================================================ */
+
+.font-display {
+  font-family: var(--font-display), "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* 3D Tactile Bento Card (Light C4: Sculpted Titanium / Dark C2: Smoked Glass) */
+.ds-3d-card,
 .ds-luminous-card {
-  position: relative;
-  border: 1px solid var(--border);
-  background: var(--card);
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  background: linear-gradient(180deg, #ffffff 0%, #fafbfc 100%);
+  border: 1px solid rgba(20, 23, 31, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 26px -14px rgba(15, 23, 42, 0.14);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
+.ds-3d-card:hover,
 .ds-luminous-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-color: rgba(201, 115, 43, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 12px -4px rgba(15, 23, 42, 0.08),
+    0 16px 32px -16px rgba(15, 23, 42, 0.18);
 }
 
+.dark .ds-3d-card,
 .dark .ds-luminous-card {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  background: linear-gradient(180deg, rgba(27, 31, 42, 0.88) 0%, rgba(16, 19, 27, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 30px -14px rgba(0, 0, 0, 0.72),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
 }
 
+.dark .ds-3d-card:hover,
 .dark .ds-luminous-card:hover {
-  box-shadow: inset 0 1px 0 0 rgba(212, 168, 83, 0.22), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  border-color: rgba(224, 142, 69, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 38px -16px rgba(0, 0, 0, 0.82),
+    0 0 24px -10px rgba(224, 142, 69, 0.18);
 }
 
-.business-card-hover {
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+/* Detached 24px Floating Sidebar Island */
+.ds-3d-island {
+  background: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
+  border: 1px solid rgba(20, 23, 31, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 18px 42px -18px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
-.business-card-hover:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+.dark .ds-3d-island {
+  background: linear-gradient(180deg, #141822 0%, #0d1017 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 24px 50px -16px rgba(0, 0, 0, 0.85),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+/* Sculpted 3D Burnished Copper CTA Button */
+.ds-3d-copper-btn {
+  background: linear-gradient(180deg, #e89b52 0%, #c9732b 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 214, 170, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(120, 53, 15, 0.45),
+    0 8px 20px -6px rgba(201, 115, 43, 0.55),
+    0 2px 4px rgba(0, 0, 0, 0.25);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms ease,
+    filter 160ms ease;
+}
+
+.ds-3d-copper-btn:hover {
+  filter: brightness(1.06);
   transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(120, 53, 15, 0.45),
+    0 12px 26px -6px rgba(224, 142, 69, 0.65),
+    0 3px 6px rgba(0, 0, 0, 0.28);
+}
+
+.ds-3d-copper-btn:active {
+  transform: translateY(1px);
+  filter: brightness(0.97);
+}
+
+/* Sculpted Active Sidebar Capsule (C4 Light: Graphite+Copper Rim / C2 Dark: Smoked Amber) */
+.ds-active-capsule {
+  background: linear-gradient(180deg, #272b36 0%, #171a22 100%);
+  color: #ffffff;
+  border: 1px solid rgba(201, 115, 43, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 18px -8px rgba(20, 23, 31, 0.55),
+    0 0 0 1px rgba(201, 115, 43, 0.12);
+}
+
+.dark .ds-active-capsule {
+  background: linear-gradient(180deg, rgba(224, 142, 69, 0.28) 0%, rgba(180, 98, 34, 0.18) 100%);
+  color: #fff7ed;
+  border: 1px solid rgba(224, 142, 69, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 185, 0.28),
+    0 8px 22px -8px rgba(224, 142, 69, 0.4),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Recessed 3D Command Bar / Search Input */
+.ds-3d-recessed {
+  background: #eceff4;
+  border: 1px solid rgba(20, 23, 31, 0.08);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dark .ds-3d-recessed {
+  background: #0c0f15;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.55),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Tactile 3D Room Keycap Tile (F1-F4 Heat Grid) */
+.ds-3d-keycap {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 2px 4px rgba(15, 23, 42, 0.06);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}
+
+.ds-3d-keycap:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 6px 14px -4px rgba(15, 23, 42, 0.14);
+}
+
+.ds-3d-keycap:active {
+  transform: translateY(0.5px);
+}
+
+.dark .ds-3d-keycap {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.dark .ds-3d-keycap:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 8px 18px -4px rgba(0, 0, 0, 0.65);
+}
+
+/* Subtle Entrance & Live Telemetry Pulse */
+@keyframes dsFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dsLivePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(52, 211, 153, 0);
+  }
+}
+
+.ds-fade-up {
+  animation: dsFadeUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ds-live-dot {
+  animation: dsLivePulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-fade-up,
+  .ds-live-dot {
+    animation: none;
+  }
+  .ds-3d-card,
+  .ds-3d-copper-btn,
+  .ds-3d-keycap {
+    transition: none;
+  }
 }

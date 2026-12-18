@@ -1,8 +1,6 @@
 "use client"
 
 import type React from "react"
-import { GeistSans } from "geist/font/sans"
-import { GeistMono } from "geist/font/mono"
 import { Analytics } from "@vercel/analytics/next"
 import { ThemeProvider } from "next-themes"
 import { Toaster } from "sonner"
@@ -15,7 +13,7 @@ import { usePathname } from "next/navigation"
 function ConditionalNavigation() {
   const pathname = usePathname()
 
-  // Don't show main navigation on admin, employee routes, start page, login page, register page, and style demo
+  // Don't show legacy main navigation on admin, employee routes, start page, login, register, and style demo
   if (
     pathname?.startsWith("/employee") ||
     pathname?.startsWith("/admin") ||
@@ -32,15 +30,17 @@ function ConditionalNavigation() {
 
 export function ClientLayout({
   children,
+  fontVariables = "",
 }: Readonly<{
   children: React.ReactNode
+  fontVariables?: string
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={fontVariables}>
+      <body className="font-sans antialiased">
         <ThemeProvider
           attribute="class"
-          defaultTheme="light"
+          defaultTheme="dark"
           enableSystem={false}
           disableTransitionOnChange
         >

@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
-  Building2,
   ChevronLeft,
   ChevronRight,
   LogOut,
@@ -55,12 +54,52 @@ export interface WorkspaceShellProps {
   onNavigate?: (href: string) => void
   activeHref?: string
   showPropertySwitcher?: boolean
+  /** Optional property pill label shown when unauthenticated/demo without live PropertySwitcher */
+  propertyLabel?: string
+  /** Optional glowing emerald telemetry pill (e.g. "LIVE · 5 PROPERTIES") */
+  liveStatusLabel?: string
   showAuditorBanner?: boolean
   headerActions?: ReactNode
   children: ReactNode
 }
 
 const emptySubscribe = () => () => {}
+
+function OverlookBrandMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      className={cn("h-7 w-7 shrink-0", className)}
+      aria-hidden="true"
+    >
+      <path
+        d="M5 27V10.5L11.5 5.5V27H5Z"
+        fill="url(#overlookCopperA)"
+        fillOpacity="0.92"
+      />
+      <path
+        d="M13 27V4L19 7.5V27H13Z"
+        fill="url(#overlookCopperB)"
+      />
+      <path
+        d="M20.5 27V11.5L27 8V27H20.5Z"
+        fill="url(#overlookCopperA)"
+        fillOpacity="0.72"
+      />
+      <defs>
+        <linearGradient id="overlookCopperA" x1="5" y1="5" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#F0A45D" />
+          <stop offset="1" stopColor="#B8621E" />
+        </linearGradient>
+        <linearGradient id="overlookCopperB" x1="16" y1="4" x2="16" y2="27" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#F7C286" />
+          <stop offset="1" stopColor="#C9732B" />
+        </linearGradient>
+      </defs>
+    </svg>
+  )
+}
 
 export function WorkspaceShell({
   title,
@@ -73,6 +112,8 @@ export function WorkspaceShell({
   onNavigate,
   activeHref,
   showPropertySwitcher = true,
+  propertyLabel,
+  liveStatusLabel,
   showAuditorBanner,
   headerActions,
   children,
@@ -100,7 +141,7 @@ export function WorkspaceShell({
       {navGroups.map((group) => (
         <div key={group.label} className="space-y-1">
           {!collapsed && (
-            <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+            <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               {group.label}
             </p>
           )}
@@ -113,10 +154,10 @@ export function WorkspaceShell({
                 currentPath.startsWith(`${item.href}/`))
 
             const itemClasses = cn(
-              "group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+              "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
               isActive
-                ? "bg-primary/10 text-foreground dark:bg-primary/15"
-                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                ? "ds-active-capsule"
+                : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground",
               collapsed && "justify-center px-2",
             )
 
@@ -125,15 +166,30 @@ export function WorkspaceShell({
                 <span
                   className={cn(
                     "shrink-0 transition-colors",
-                    isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
+                    isActive
+                      ? "text-[#F0A45D]"
+                      : "text-sidebar-foreground/60 group-hover:text-sidebar-foreground",
                   )}
                   aria-hidden="true"
                 >
                   {item.icon}
                 </span>
                 {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && isActive && !item.badge && (
+                  <span
+                    className="ml-auto h-1.5 w-1.5 rounded-full bg-[#E08E45] shadow-[0_0_8px_#E08E45]"
+                    aria-hidden="true"
+                  />
+                )}
                 {!collapsed && item.badge && (
-                  <span className="ml-auto rounded-full border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                  <span
+                    className={cn(
+                      "ml-auto rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
+                      isActive
+                        ? "bg-white/15 text-white"
+                        : "border border-border bg-muted text-muted-foreground",
+                    )}
+                  >
                     {item.badge}
                   </span>
                 )}
@@ -176,103 +232,108 @@ export function WorkspaceShell({
 
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      {/* Desktop Collapsible Sidebar */}
-      <aside
-        className={cn(
-          "hidden lg:flex lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out",
-          sidebarCollapsed ? "w-[72px]" : "w-[256px]",
-        )}
-      >
-        {/* Brand Header */}
-        <div
+      {/* Desktop Detached Floating 24px Sidebar Island (Variant C2 Dark / C4 Light) */}
+      <div className="hidden lg:block lg:shrink-0 p-3 pr-0">
+        <aside
           className={cn(
-            "flex h-16 items-center border-b border-sidebar-border px-4",
-            sidebarCollapsed ? "justify-center" : "justify-between",
+            "ds-3d-island sticky top-3 flex h-[calc(100vh-1.5rem)] flex-col rounded-[24px] transition-[width] duration-200 ease-out",
+            sidebarCollapsed ? "w-[76px]" : "w-[252px]",
           )}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#B8924A]/35 bg-[#B8924A]/12 text-[#9A7432] dark:border-[#D4A853]/35 dark:bg-[#D4A853]/12 dark:text-[#E5C278]">
-              <Building2 className="h-4 w-4" aria-hidden="true" />
-            </span>
-            {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold tracking-tight text-sidebar-foreground">
-                  {t("brand.name")}
-                </p>
-                <p className="truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-                  Hospitality OS
-                </p>
-              </div>
-            )}
-          </div>
-          {!sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(true)}
-              aria-label={t("shell.collapseSidebar")}
-              title={t("shell.collapseSidebar")}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {renderNavList(sidebarCollapsed)}
-
-        {/* Sidebar Footer: Expand toggle + User card */}
-        <div className="border-t border-sidebar-border p-3 space-y-2.5">
-          {sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              aria-label={t("shell.expandSidebar")}
-              title={t("shell.expandSidebar")}
-              className="flex w-full items-center justify-center rounded-lg border border-border/80 bg-background/60 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          )}
-
+          {/* Brand Header */}
           <div
             className={cn(
-              "flex items-center gap-2.5 rounded-lg border border-border/70 bg-background/60 p-2",
-              sidebarCollapsed && "justify-center",
+              "flex h-[68px] items-center border-b border-sidebar-border px-4",
+              sidebarCollapsed ? "justify-center" : "justify-between",
             )}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-xs font-semibold text-primary">
-              {userName.slice(0, 2).toUpperCase()}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <OverlookBrandMark />
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <p className="font-display truncate text-sm font-bold tracking-tight text-sidebar-foreground">
+                    MYBOOKING
+                  </p>
+                  <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    Overlook OS
+                  </p>
+                </div>
+              )}
             </div>
             {!sidebarCollapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-foreground">{userName}</p>
-                {userEmail && (
-                  <p className="truncate text-[11px] text-muted-foreground">{userEmail}</p>
-                )}
-                <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  {roleLabel}
-                </p>
-              </div>
-            )}
-            {!sidebarCollapsed && onLogout && (
               <button
                 type="button"
-                onClick={onLogout}
-                aria-label={t("nav.logout")}
-                title={t("nav.logout")}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                onClick={() => setSidebarCollapsed(true)}
+                aria-label={t("shell.collapseSidebar")}
+                title={t("shell.collapseSidebar")}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground transition-colors"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
             )}
           </div>
-        </div>
-      </aside>
+
+          {renderNavList(sidebarCollapsed)}
+
+          {/* Sidebar Footer: Expand toggle + Operator Card */}
+          <div className="border-t border-sidebar-border p-3 space-y-2.5">
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label={t("shell.expandSidebar")}
+                title={t("shell.expandSidebar")}
+                className="flex w-full items-center justify-center rounded-xl border border-border/80 bg-muted/50 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
+
+            <div
+              className={cn(
+                "flex items-center gap-2.5 rounded-2xl border border-sidebar-border bg-muted/40 p-2.5",
+                sidebarCollapsed && "justify-center p-2",
+              )}
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E08E45]/35 bg-[#E08E45]/15 font-mono text-xs font-bold text-[#B8631E] dark:text-[#F0A45D]">
+                {userName
+                  .split(" ")
+                  .map((p) => p[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </div>
+              {!sidebarCollapsed && (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-sidebar-foreground">{userName}</p>
+                  {userEmail && (
+                    <p className="truncate text-[10px] text-muted-foreground">{userEmail}</p>
+                  )}
+                  <span className="mt-1 inline-flex rounded-md border border-[#E08E45]/35 bg-[#E08E45]/12 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-[#A85917] dark:text-[#F0A45D]">
+                    {roleLabel}
+                  </span>
+                </div>
+              )}
+              {!sidebarCollapsed && onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  aria-label={t("nav.logout")}
+                  title={t("nav.logout")}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-rose-500/12 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
+      </div>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Sticky Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-4 backdrop-blur-md sm:px-6">
+        {/* Sticky Top Command Bar */}
+        <header className="sticky top-0 z-30 flex min-h-[68px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-7">
           <div className="flex min-w-0 items-center gap-3">
             {/* Mobile Vaul Drawer Trigger */}
             <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
@@ -280,15 +341,15 @@ export function WorkspaceShell({
                 <button
                   type="button"
                   aria-label="Open navigation menu"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted lg:hidden"
+                  className="ds-3d-card inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-foreground lg:hidden"
                 >
                   <Menu className="h-4 w-4" />
                 </button>
               </DrawerTrigger>
               <DrawerContent className="max-h-[85vh] bg-sidebar text-sidebar-foreground">
                 <DrawerHeader className="border-b border-sidebar-border text-left">
-                  <DrawerTitle className="flex items-center gap-2 text-base">
-                    <Building2 className="h-4 w-4 text-[#B8924A] dark:text-[#D4A853]" />
+                  <DrawerTitle className="font-display flex items-center gap-2.5 text-base font-bold">
+                    <OverlookBrandMark className="h-6 w-6" />
                     {t("brand.name")}
                   </DrawerTitle>
                   <DrawerDescription className="font-mono text-xs">
@@ -309,7 +370,7 @@ export function WorkspaceShell({
                         setMobileDrawerOpen(false)
                         onLogout()
                       }}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm font-medium text-rose-700 dark:text-rose-300"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm font-medium text-rose-700 dark:text-rose-300"
                     >
                       <LogOut className="h-4 w-4" />
                       {t("nav.logout")}
@@ -319,60 +380,85 @@ export function WorkspaceShell({
               </DrawerContent>
             </Drawer>
 
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="hidden truncate text-xs text-muted-foreground sm:block">{subtitle}</p>
-              )}
-            </div>
-          </div>
+            {showPropertySwitcher ? (
+              <div className="hidden sm:block">
+                <PropertySwitcher />
+              </div>
+            ) : propertyLabel ? (
+              <div className="ds-3d-card hidden items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium text-foreground sm:inline-flex">
+                <span className="h-2 w-2 rounded-full bg-[#E08E45]" aria-hidden="true" />
+                <span className="font-mono tracking-tight">{propertyLabel}</span>
+              </div>
+            ) : null}
 
-          <div className="flex shrink-0 items-center gap-2">
-            {/* ⌘K Command Palette Trigger */}
+            {/* Recessed 3D ⌘K Command Bar */}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label={t("shell.quickCommand")}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-xs text-muted-foreground hover:border-ring/50 hover:text-foreground transition-colors"
+              className="ds-3d-recessed inline-flex h-10 items-center gap-2.5 rounded-xl px-3 text-xs text-muted-foreground hover:text-foreground transition-colors sm:min-w-[200px] sm:justify-between"
             >
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">{t("shell.quickCommand")}</span>
-              <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline-block">
+              <span className="inline-flex items-center gap-2">
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{t("shell.quickCommand")}...</span>
+              </span>
+              <kbd className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
                 ⌘K
               </kbd>
             </button>
+          </div>
 
-            {showPropertySwitcher && (
-              <div className="hidden xl:block">
-                <PropertySwitcher />
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Glowing Live Telemetry Pill */}
+            {liveStatusLabel && (
+              <div className="hidden items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-mono text-[11px] font-semibold tracking-wide text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 xl:inline-flex">
+                <span className="ds-live-dot h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                {liveStatusLabel}
               </div>
             )}
 
-            {/* EN / FR Locale Toggle */}
+            {/* Segmented EN | FR Switcher */}
             <button
               type="button"
               onClick={toggleLocale}
               aria-label="Toggle language"
               title="Switch EN / FR"
-              className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-card px-2.5 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              className="ds-3d-recessed inline-flex h-10 items-center gap-1 rounded-xl p-1 font-mono text-[11px] font-semibold"
             >
-              {locale.toUpperCase()}
+              <span
+                className={cn(
+                  "rounded-lg px-2 py-1 transition-colors",
+                  locale === "en"
+                    ? "bg-[#E08E45]/20 text-[#A85917] dark:text-[#F0A45D]"
+                    : "text-muted-foreground",
+                )}
+              >
+                EN
+              </span>
+              <span
+                className={cn(
+                  "rounded-lg px-2 py-1 transition-colors",
+                  locale === "fr"
+                    ? "bg-[#E08E45]/20 text-[#A85917] dark:text-[#F0A45D]"
+                    : "text-muted-foreground",
+                )}
+              >
+                FR
+              </span>
             </button>
 
-            {/* Light / Dark Theme Toggle */}
+            {/* Light / Dark Toggle */}
             <button
               type="button"
               onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
               aria-label={t("shell.toggleTheme")}
               title={t("shell.toggleTheme")}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors"
+              className="ds-3d-card inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground"
             >
               {isClient && resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4 text-[#D4A853]" />
+                <Sun className="h-4 w-4 text-[#F0A45D]" />
               ) : (
-                <Moon className="h-4 w-4 text-muted-foreground" />
+                <Moon className="h-4 w-4 text-foreground" />
               )}
             </button>
 
@@ -382,21 +468,33 @@ export function WorkspaceShell({
 
         {/* Read-Only Compliance Auditor Banner */}
         {auditorMode && (
-          <div
-            role="status"
-            data-testid="auditor-readonly-banner"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B8924A]/30 bg-[#B8924A]/10 px-4 py-2.5 text-xs text-foreground sm:px-6 dark:border-[#D4A853]/30 dark:bg-[#D4A853]/10"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-[#9A7432] dark:text-[#E5C278]" />
-              <span className="font-medium">{t("shell.auditorBanner")}</span>
+          <div className="px-4 pb-2 sm:px-6 lg:px-7">
+            <div
+              role="status"
+              data-testid="auditor-readonly-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E08E45]/35 bg-[#E08E45]/10 px-4 py-2.5 text-xs text-foreground"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-[#C9732B] dark:text-[#F0A45D]" />
+                <span className="font-medium">{t("shell.auditorBanner")}</span>
+              </div>
+              <StatusBadge status="READ_ONLY" />
             </div>
-            <StatusBadge status="READ_ONLY" />
           </div>
         )}
 
         {/* Workspace Main Slot */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-8 pt-2 sm:px-6 lg:px-7">
+          {(title || subtitle) && (
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
+                  {title}
+                </h1>
+                {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
+              </div>
+            </div>
+          )}
           {children}
         </main>
       </div>
