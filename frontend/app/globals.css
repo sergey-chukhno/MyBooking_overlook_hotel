@@ -3,113 +3,80 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * MyBooking Overlook — Dual-Mode Enterprise Design System (DS-001)
+ * Light (:root) = Warm Alabaster Luxury Hospitality
+ * Dark  (.dark) = Obsidian Slate Operations & Control Room
+ */
 :root {
-  /* Updated color tokens to match the professional room reservation design brief */
-  --background: #f9fafb; /* Light Gray for backgrounds */
-  --foreground: #4b5563; /* Dark Gray for text */
-  --card: #ffffff; /* White for cards */
-  --card-foreground: #4b5563; /* Dark Gray for card text */
-  --popover: #ffffff; /* White for popovers */
-  --popover-foreground: #4b5563; /* Dark Gray for popover text */
-  --primary: #0891b2; /* Cyan-600 for primary actions */
-  --primary-foreground: #ffffff; /* White text on primary background */
-  --secondary: #8b5cf6; /* Purple for secondary actions */
-  --secondary-foreground: #ffffff; /* White text on secondary background */
-  --muted: #f9fafb; /* Light Gray for muted elements */
-  --muted-foreground: #4b5563; /* Dark Gray for muted text */
-  --accent: #8b5cf6; /* Accent color for highlights */
-  --accent-foreground: #ffffff; /* White text on accent background */
-  --destructive: #f87171; /* Red for destructive actions */
-  --destructive-foreground: #ffffff; /* White text on destructive background */
-  --border: #e5e7eb; /* Light Gray for borders */
-  --input: #ffffff; /* White for input fields */
-  --ring: #0891b2; /* Cyan-600 for focus rings */
-  --chart-1: #4b5563; /* Dark Gray for chart elements */
-  --chart-2: #0891b2; /* Cyan-600 for chart elements */
-  --chart-3: #8b5cf6; /* Purple for chart elements */
-  --chart-4: #f87171; /* Red for chart elements */
-  --chart-5: #f9fafb; /* Light Gray for chart elements */
-  --radius: 0.5rem; /* Rounded corners for cards and buttons */
-  --sidebar: #ffffff; /* White for sidebar background */
-  --sidebar-foreground: #4b5563; /* Dark Gray for sidebar text */
-  --sidebar-primary: #f9fafb; /* Light Gray for sidebar primary */
-  --sidebar-primary-foreground: #4b5563; /* Dark Gray for sidebar primary text */
-  --sidebar-accent: #8b5cf6; /* Purple for sidebar accents */
-  --sidebar-accent-foreground: #ffffff; /* White text on sidebar accent */
-  --sidebar-border: #e5e7eb; /* Light Gray for sidebar borders */
-  --sidebar-ring: #0891b2; /* Cyan-600 for sidebar focus rings */
+  --background: #faf8f5;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #faf8f5;
+  --secondary: #f2efe9;
+  --secondary-foreground: #0f172a;
+  --muted: #f2efe9;
+  --muted-foreground: #5c6470;
+  --accent: #b8924a;
+  --accent-foreground: #ffffff;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e6e1d8;
+  --input: #ffffff;
+  --ring: #b8924a;
+  --chart-1: #0f172a;
+  --chart-2: #b8924a;
+  --chart-3: #059669;
+  --chart-4: #d97706;
+  --chart-5: #64748b;
+  --radius: 0.5rem;
+  --sidebar: #111827;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #b8924a;
+  --sidebar-primary-foreground: #090d16;
+  --sidebar-accent: #1e293b;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #1e293b;
+  --sidebar-ring: #b8924a;
 }
 
 .dark {
-  --background: #1f2937; /* Dark Gray for dark mode backgrounds */
-  --foreground: #f9fafb; /* Light Gray for dark mode text */
-  --card: #374151; /* Medium Gray for dark mode cards */
-  --card-foreground: #f9fafb; /* Light Gray for dark mode card text */
-  --popover: #374151; /* Medium Gray for dark mode popovers */
-  --popover-foreground: #f9fafb; /* Light Gray for dark mode popover text */
-  --primary: #0891b2; /* Cyan-600 for primary actions */
-  --primary-foreground: #ffffff; /* White text on primary background */
-  --secondary: #8b5cf6; /* Purple for secondary actions */
-  --secondary-foreground: #ffffff; /* White text on secondary background */
-  --muted: #4b5563; /* Dark Gray for muted elements */
-  --muted-foreground: #9ca3af; /* Medium Gray for muted text */
-  --accent: #8b5cf6; /* Accent color for highlights */
-  --accent-foreground: #ffffff; /* White text on accent background */
-  --destructive: #f87171; /* Red for destructive actions */
-  --destructive-foreground: #ffffff; /* White text on destructive background */
-  --border: #4b5563; /* Dark Gray for borders */
-  --input: #374151; /* Medium Gray for input fields */
-  --ring: #0891b2; /* Cyan-600 for focus rings */
-  --chart-1: #f9fafb; /* Light Gray for chart elements */
-  --chart-2: #0891b2; /* Cyan-600 for chart elements */
-  --chart-3: #8b5cf6; /* Purple for chart elements */
-  --chart-4: #f87171; /* Red for chart elements */
-  --chart-5: #4b5563; /* Dark Gray for chart elements */
-  --sidebar: #374151; /* Medium Gray for sidebar background */
-  --sidebar-foreground: #f9fafb; /* Light Gray for sidebar text */
-  --sidebar-primary: #4b5563; /* Dark Gray for sidebar primary */
-  --sidebar-primary-foreground: #f9fafb; /* Light Gray for sidebar primary text */
-  --sidebar-accent: #8b5cf6; /* Purple for sidebar accents */
-  --sidebar-accent-foreground: #ffffff; /* White text on sidebar accent */
-  --sidebar-border: #4b5563; /* Dark Gray for sidebar borders */
-  --sidebar-ring: #0891b2; /* Cyan-600 for sidebar focus rings */
-}
-
-/* Added professional business admin theme with red, blue, green colors */
-.admin-business {
-  --background: #1f1f1f; /* Dark background for the dashboard */
-  --foreground: #ffffff; /* Primary text color */
-  --card: #2a2a2a; /* Card background */
-  --card-foreground: #ffffff; /* Text on cards */
-  --popover: #2a2a2a; /* Popover background */
-  --popover-foreground: #ffffff; /* Text in popovers */
-  --primary: #dc2626; /* Primary action color (red) */
-  --primary-foreground: #ffffff; /* Text for primary actions */
-  --secondary: #3b82f6; /* Secondary action color (blue) */
-  --secondary-foreground: #ffffff; /* Text for secondary actions */
-  --muted: #b0b0b0; /* Muted text color */
-  --muted-foreground: #ffffff; /* Text for muted elements */
-  --accent: #059669; /* Success messages color (green) */
-  --accent-foreground: #ffffff; /* Text for success messages */
-  --destructive: #dc2626; /* Destructive actions color (red) */
-  --destructive-foreground: #ffffff; /* Text for destructive actions */
-  --border: #b0b0b0; /* Border color */
-  --input: #2a2a2a; /* Input background */
-  --ring: rgba(220, 38, 38, 0.5); /* Ring color for focus states */
-  --chart-1: #dc2626; /* Chart color 1 */
-  --chart-2: #3b82f6; /* Chart color 2 */
-  --chart-3: #059669; /* Chart color 3 */
-  --chart-4: #b0b0b0; /* Chart color 4 */
-  --chart-5: #ffffff; /* Chart color 5 */
-  --radius: 0.5rem; /* Rounded corners */
-  --sidebar: #1f1f1f; /* Sidebar background */
-  --sidebar-foreground: #ffffff; /* Text in sidebar */
-  --sidebar-primary: #2a2a2a; /* Primary sidebar items */
-  --sidebar-primary-foreground: #ffffff; /* Text for primary sidebar items */
-  --sidebar-accent: #3b82f6; /* Accent color for sidebar */
-  --sidebar-accent-foreground: #ffffff; /* Text for sidebar accents */
-  --sidebar-border: #b0b0b0; /* Sidebar border color */
-  --sidebar-ring: rgba(59, 130, 246, 0.5); /* Ring color for sidebar */
+  --background: #090d16;
+  --foreground: #f1f5f9;
+  --card: #111827;
+  --card-foreground: #f1f5f9;
+  --popover: #0f172a;
+  --popover-foreground: #f1f5f9;
+  --primary: #d4a853;
+  --primary-foreground: #090d16;
+  --secondary: #161f30;
+  --secondary-foreground: #f1f5f9;
+  --muted: #161f30;
+  --muted-foreground: #94a3b8;
+  --accent: #d4a853;
+  --accent-foreground: #090d16;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #1e293b;
+  --input: #161f30;
+  --ring: #d4a853;
+  --chart-1: #d4a853;
+  --chart-2: #10b981;
+  --chart-3: #38bdf8;
+  --chart-4: #f59e0b;
+  --chart-5: #94a3b8;
+  --sidebar: #060911;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-primary: #d4a853;
+  --sidebar-primary-foreground: #090d16;
+  --sidebar-accent: #111827;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #1e293b;
+  --sidebar-ring: #d4a853;
 }
 
 @theme inline {
@@ -158,29 +125,43 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
 }
 
-/* Removed cyberpunk styles and added professional business card effects */
+/* DS-001 Enterprise Craft Utilities */
+.font-editorial {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-luminous-card {
+  position: relative;
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.ds-luminous-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.dark .ds-luminous-card {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.dark .ds-luminous-card:hover {
+  box-shadow: inset 0 1px 0 0 rgba(212, 168, 83, 0.22), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
 .business-card-hover {
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .business-card-hover:hover {
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  transform: translateY(-2px);
-}
-
-.business-gradient-red {
-  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-}
-
-.business-gradient-blue {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-}
-
-.business-gradient-green {
-  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  transform: translateY(-1px);
 }
