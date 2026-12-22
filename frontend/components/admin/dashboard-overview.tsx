@@ -1,340 +1,528 @@
 "use client"
 
-import { useState, useEffect } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { 
-  DollarSign, 
-  Users, 
-  Building2, 
-  TrendingUp,
-  Calendar,
-  MessageSquare,
-  UserCheck,
-  AlertCircle
-} from 'lucide-react'
-import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
-import { apiClient, API_ENDPOINTS, adminApi, loyaltyApi, feedbackApi, authApi, PaginatedResponse } from '@/lib/api'
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useTheme } from "next-themes"
+import { toast } from "sonner"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
+import {
+  AlertCircle,
+  BedDouble,
+  Building2,
+  CalendarDays,
+  DollarSign,
+  Inbox,
+  RefreshCw,
+  Users,
+} from "lucide-react"
+import { useAuth } from "@/components/auth-provider"
+import {
+  BentoKpiCard,
+  EnterpriseDataTable,
+  FloorRoomGrid,
+  StatusBadge,
+  type EnterpriseColumnDef,
+  type FloorRoomTile,
+  type RoomKeycapStatus,
+} from "@/components/ds"
+import { useLocale } from "@/lib/i18n"
+import {
+  adminApi,
+  apiClient,
+  authApi,
+  feedbackApi,
+  type Event,
+  type PaginatedResponse,
+  type Reservation,
+  type Room,
+  type User,
+} from "@/lib/api"
 
-interface DashboardStats {
-  revenue: {
-    today: number
-    monthly: number
-    trend: number
+interface RevenuePoint {
+  date: string
+  revenue: number
+}
+
+interface ReservationLedgerRow {
+  id: string
+  roomNumber: string
+  guestName: string
+  checkIn: string
+  checkOut: string
+  status: string
+  totalPrice: number
+  currency: string
+}
+
+function mapRoomStatusToKeycap(status: string | undefined): RoomKeycapStatus {
+  const normalized = (status ?? "").trim().toUpperCase()
+  if (normalized === "AVAILABLE" || normalized === "INS" || normalized === "VC") return "INS"
+  if (normalized === "OCCUPIED" || normalized === "OC") return "OC"
+  if (normalized === "OUT_OF_SERVICE" || normalized === "OOO" || normalized === "OOS") return "OOO"
+  return "VD"
+}
+
+function deriveFloorLabel(roomNumber: string): string {
+  const digits = roomNumber.replace(/\D/g, "")
+  if (digits.length >= 3) {
+    return `F${digits[0]}`
   }
-  occupancy: {
-    rate: number
-    occupied: number
-    total: number
-  }
-  users: {
-    total: number
-    clients: number
-    employees: number
-    admins: number
-  }
-  system: {
-    recentBookings: number
-    pendingTasks: number
-    feedbackCount: number
-    alerts: number
-  }
+  return "F1"
 }
 
 export function DashboardOverview() {
-  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const router = useRouter()
+  const { resolvedTheme } = useTheme()
+  const { activePropertyPublicId } = useAuth()
+  const { locale } = useLocale()
+
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [events, setEvents] = useState<Event[]>([])
+  const [users, setUsers] = useState<User[]>([])
+  const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0)
+  const [failedSourcesCount, setFailedSourcesCount] = useState(0)
 
-  useEffect(() => {
-    fetchDashboardStats()
-  }, [])
+  const fetchDashboardData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    const failedSources: string[] = []
 
-  const fetchDashboardStats = async () => {
     try {
-      setLoading(true)
-      setError(null)
-
-      const failedSources: string[] = []
-      const [reservationsData, roomsData, eventsData, loyaltyData, feedbackData, usersData] = await Promise.all([
-        apiClient.get<PaginatedResponse<any>>('/admin/reservations?page=0&size=1000')
-          .catch(() => { failedSources.push('reservations'); return { content: [] } }),
-        apiClient.get<PaginatedResponse<any>>('/rooms?page=0&size=1000')
-          .catch(() => { failedSources.push('rooms'); return { content: [] } }),
-        adminApi.getAllEvents()
-          .catch(() => { failedSources.push('events'); return { content: [] } }),
-        loyaltyApi.getAllAccounts()
-          .catch(() => { failedSources.push('loyalty'); return { content: [] } }),
-        feedbackApi.getAllFeedbacks()
-          .catch(() => { failedSources.push('feedback'); return { content: [] } }),
-        authApi.getAllUsers()
-          .catch(() => { failedSources.push('users'); return [] })
+      const [reservationsData, roomsData, eventsData, feedbackData, usersData] = await Promise.all([
+        apiClient
+          .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=250")
+          .catch(() => {
+            failedSources.push("reservations")
+            return { content: [] as Reservation[] }
+          }),
+        apiClient
+          .get<PaginatedResponse<Room>>("/rooms?page=0&size=250")
+          .catch(() => {
+            failedSources.push("rooms")
+            return { content: [] as Room[] }
+          }),
+        adminApi.getAllEvents().catch(() => {
+          failedSources.push("events")
+          return { content: [] as Event[] }
+        }),
+        feedbackApi.getAllFeedbacks().catch(() => {
+          failedSources.push("feedback")
+          return { content: [] as { replies?: unknown[] }[] }
+        }),
+        authApi.getAllUsers().catch(() => {
+          failedSources.push("users")
+          return [] as User[]
+        }),
       ])
 
-      if (failedSources.length === 6) {
-        setError('Unable to reach backend dashboard APIs. Please refresh or check your permissions.')
-        setStats(null)
+      if (failedSources.length === 5) {
+        setError("Unable to reach backend dashboard APIs. Check connectivity or role permissions.")
         return
       }
 
-      // Calculate real metrics from backend data (zero mock fallbacks)
-      const reservations = reservationsData?.content || []
-      const rooms = roomsData?.content || []
-      const events = eventsData?.content || []
-      const feedbacks = feedbackData?.content || []
-      const allUsers = Array.isArray(usersData) ? usersData : []
-
-      // 1. REVENUE CALCULATION from real reservations & events
-      const confirmedReservations = reservations.filter((r: any) => r.status === 'CONFIRMED')
-      const totalRevenue = confirmedReservations.reduce((sum: number, r: any) => sum + (parseFloat(r.totalPrice) || 0), 0)
-      const eventRevenue = events.reduce((sum: number, event: any) => sum + (parseFloat(event.price) || 0), 0)
-      const totalCombinedRevenue = totalRevenue + eventRevenue
-
-      const today = new Date().toISOString().split('T')[0]
-      const todayRevenue = confirmedReservations
-        .filter((r: any) => r.checkIn === today)
-        .reduce((sum: number, r: any) => sum + (parseFloat(r.totalPrice) || 0), 0)
-
-      // 2. OCCUPANCY CALCULATION from real rooms and reservations
-      const totalRooms = rooms.length
-      const currentDate = new Date()
-      
-      // Method 1: Count rooms with OCCUPIED status
-      const occupiedRoomsByStatus = rooms.filter((room: any) => room.status === 'OCCUPIED').length
-      
-      // Method 2: Count reservations currently active (check-in ≤ today ≤ check-out)
-      const currentlyActiveReservations = confirmedReservations.filter((r: any) => {
-        const checkIn = new Date(r.checkIn)
-        const checkOut = new Date(r.checkOut)
-        return checkIn <= currentDate && checkOut >= currentDate
-      }).length
-      
-      // Use the higher of the two methods for more accurate occupancy
-      const occupiedRooms = Math.max(occupiedRoomsByStatus, currentlyActiveReservations)
-      const occupancyRate = totalRooms > 0 ? (occupiedRooms / totalRooms) * 100 : 0
-      
-      console.log('Occupancy Debug:', {
-        totalRooms,
-        occupiedRoomsByStatus,
-        currentlyActiveReservations,
-        occupiedRooms,
-        occupancyRate,
-        roomStatuses: rooms.map((r: any) => ({ id: r.id, status: r.status }))
-      })
-
-      // 3. USER METRICS from real user data
-      const totalUsers = allUsers.length
-      const clients = allUsers.filter((user: any) => user.role === 'CLIENT').length
-      const employees = allUsers.filter((user: any) =>
-        ['EMPLOYEE', 'HOUSEKEEPING', 'MAINTENANCE', 'FRONT_DESK', 'EVENT_COORDINATOR', 'REVENUE_MANAGER'].includes(user.role)
-      ).length
-      const admins = allUsers.filter((user: any) =>
-        ['ADMIN', 'SUPER_ADMIN', 'PROPERTY_MANAGER', 'AUDITOR'].includes(user.role)
-      ).length
-
-      // 4. SYSTEM METRICS from real data
-      const recentBookings = reservations.filter((r: any) => {
-        const createdAt = new Date(r.createdAt)
-        const weekAgo = new Date()
-        weekAgo.setDate(weekAgo.getDate() - 7)
-        return createdAt >= weekAgo
-      }).length
-
-      const pendingFeedback = feedbacks.filter((f: any) => !f.replies || f.replies.length === 0).length
-
-      const dashboardStats: DashboardStats = {
-        revenue: {
-          today: todayRevenue,
-          monthly: totalCombinedRevenue,
-          trend: 0
-        },
-        occupancy: {
-          rate: occupancyRate,
-          occupied: occupiedRooms,
-          total: totalRooms
-        },
-        users: {
-          total: totalUsers,
-          clients: clients,
-          employees: employees,
-          admins: admins
-        },
-        system: {
-          recentBookings: recentBookings,
-          pendingTasks: 0,
-          feedbackCount: pendingFeedback,
-          alerts: failedSources.length
-        }
-      }
-
-      setStats(dashboardStats)
+      setReservations(reservationsData?.content ?? [])
+      setRooms(roomsData?.content ?? [])
+      setEvents(eventsData?.content ?? [])
+      setUsers(Array.isArray(usersData) ? usersData : [])
+      const feedbacks = feedbackData?.content ?? []
+      setPendingFeedbackCount(
+        feedbacks.filter((f) => !f.replies || f.replies.length === 0).length,
+      )
+      setFailedSourcesCount(failedSources.length)
     } catch {
-      setError('Failed to load dashboard data from backend')
-      setStats(null)
+      setError("Failed to load executive dashboard data from backend.")
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  if (loading) {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {[...Array(4)].map((_, i) => (
-          <Card key={i} className="animate-pulse">
-            <CardHeader className="pb-2">
-              <div className="h-4 bg-muted rounded w-1/2"></div>
-            </CardHeader>
-            <CardContent>
-              <div className="h-8 bg-muted rounded w-3/4 mb-2"></div>
-              <div className="h-3 bg-muted rounded w-1/2"></div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    )
-  }
+  useEffect(() => {
+    void fetchDashboardData()
+  }, [fetchDashboardData, activePropertyPublicId])
 
-  if (error && !stats) {
+  const metrics = useMemo(() => {
+    const confirmed = reservations.filter((r) => r.status === "CONFIRMED")
+    const roomRevenue = confirmed.reduce((sum, r) => sum + (Number(r.totalPrice) || 0), 0)
+    const eventRevenue = events.reduce((sum, e) => sum + (Number(e.price) || 0), 0)
+    const totalRevenue = roomRevenue + eventRevenue
+
+    const adr = confirmed.length > 0 ? roomRevenue / confirmed.length : 0
+
+    const totalRooms = rooms.length
+    const today = new Date()
+    const occupiedByStatus = rooms.filter((r) => r.status === "OCCUPIED").length
+    const activeStays = confirmed.filter((r) => {
+      const checkIn = new Date(r.checkIn)
+      const checkOut = new Date(r.checkOut)
+      return checkIn <= today && checkOut >= today
+    }).length
+    const occupiedRooms = Math.min(totalRooms, Math.max(occupiedByStatus, activeStays))
+    const occupancyRate = totalRooms > 0 ? (occupiedRooms / totalRooms) * 100 : 0
+
+    const weekAgo = new Date()
+    weekAgo.setDate(weekAgo.getDate() - 7)
+    const recentBookings = reservations.filter(
+      (r) => r.createdAt && new Date(r.createdAt) >= weekAgo,
+    ).length
+
+    const clientCount = users.filter((u) => u.role === "CLIENT").length
+    const staffCount = users.length - clientCount
+
+    // Group confirmed revenue by check-in date for real Recharts area series
+    const byDate = new Map<string, number>()
+    for (const r of confirmed) {
+      const key = (r.checkIn ?? "").slice(0, 10)
+      if (!key) continue
+      byDate.set(key, (byDate.get(key) ?? 0) + (Number(r.totalPrice) || 0))
+    }
+    const revenueSeries: RevenuePoint[] = Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([date, revenue]) => ({ date, revenue }))
+
+    const sparkline = revenueSeries.length >= 2 ? revenueSeries.map((p) => p.revenue) : undefined
+
+    return {
+      totalRevenue,
+      adr,
+      totalRooms,
+      occupiedRooms,
+      occupancyRate,
+      recentBookings,
+      totalUsers: users.length,
+      clientCount,
+      staffCount,
+      revenueSeries,
+      sparkline,
+    }
+  }, [events, reservations, rooms, users])
+
+  const floorTiles: FloorRoomTile[] = useMemo(
+    () =>
+      rooms.slice(0, 32).map((room) => ({
+        roomNumber: String(room.number ?? room.id),
+        floor: deriveFloorLabel(String(room.number ?? "101")),
+        status: mapRoomStatusToKeycap(room.status),
+        suiteType: room.roomType,
+      })),
+    [rooms],
+  )
+
+  const ledgerRows: ReservationLedgerRow[] = useMemo(
+    () =>
+      reservations.slice(0, 50).map((r) => ({
+        id: String(r.publicId ?? r.id),
+        roomNumber: String(r.roomNumber ?? r.roomId ?? "—"),
+        guestName: r.clientName ?? r.clientEmail ?? `Client #${r.clientId ?? "—"}`,
+        checkIn: (r.checkIn ?? "").slice(0, 10) || "—",
+        checkOut: (r.checkOut ?? "").slice(0, 10) || "—",
+        status: r.status ?? "PENDING",
+        totalPrice: Number(r.totalPrice) || 0,
+        currency: r.currency ?? "USD",
+      })),
+    [reservations],
+  )
+
+  const ledgerColumns: EnterpriseColumnDef<ReservationLedgerRow>[] = useMemo(
+    () => [
+      {
+        accessorKey: "roomNumber",
+        header: locale === "fr" ? "Chambre" : "Room",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-bold text-foreground tabular-nums">
+            #{row.original.roomNumber}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "guestName",
+        header: locale === "fr" ? "Client" : "Guest",
+        cell: ({ row }) => <span className="font-medium text-foreground">{row.original.guestName}</span>,
+      },
+      {
+        accessorKey: "checkIn",
+        header: locale === "fr" ? "Arrivée" : "Check-In",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {row.original.checkIn}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "checkOut",
+        header: locale === "fr" ? "Départ" : "Check-Out",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {row.original.checkOut}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: locale === "fr" ? "Statut" : "Status",
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        accessorKey: "totalPrice",
+        header: locale === "fr" ? "Total" : "Total",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+            ${row.original.totalPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        ),
+      },
+    ],
+    [locale],
+  )
+
+  if (error) {
     return (
-      <div className="text-center py-8">
-        <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-        <p className="text-muted-foreground">{error}</p>
-        <button 
-          onClick={fetchDashboardStats}
-          className="mt-4 text-primary hover:underline"
+      <div
+        role="alert"
+        className="ds-3d-card flex flex-col items-center justify-center gap-3 rounded-[20px] p-10 text-center"
+      >
+        <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-500">
+          <AlertCircle className="h-5 w-5" />
+        </span>
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-foreground">
+            {locale === "fr" ? "Erreur de chargement du serveur" : "Backend Data Unavailable"}
+          </p>
+          <p className="max-w-md text-xs text-muted-foreground">{error}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void fetchDashboardData()}
+          className="ds-3d-copper-btn mt-1 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold"
         >
-          Try again
+          <RefreshCw className="h-3.5 w-3.5" />
+          {locale === "fr" ? "Réessayer" : "Retry"}
         </button>
       </div>
     )
   }
 
-  if (!stats) return null
-
   return (
     <div className="space-y-6">
-      {/* Main Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {/* Revenue Card */}
-        <Card className={COMPONENT_TEMPLATES.cardHover}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">${stats.revenue.today.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">
-              Total Revenue • <span className="text-green-600">+{stats.revenue.trend}%</span> from last month
-            </p>
-          </CardContent>
-        </Card>
+      {/* Row 1: 4 Tactile 3D Bento KPI Cards (100% real backend aggregates) */}
+      <div className="ds-fade-up grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <BentoKpiCard
+          label={locale === "fr" ? "REVENUS CONFIRMÉS" : "CONFIRMED REVENUE"}
+          value={`$${metrics.totalRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          subtitle={
+            metrics.adr > 0
+              ? `Avg $${metrics.adr.toFixed(0)} / stay`
+              : locale === "fr"
+                ? "Aucune réservation confirmée"
+                : "No confirmed stays yet"
+          }
+          accent="copper"
+          loading={loading}
+          sparkline={metrics.sparkline}
+          icon={<DollarSign className="h-4 w-4" />}
+          onClick={() => router.push("/admin/analytics")}
+        />
 
-        {/* Occupancy Card */}
-        <Card className={COMPONENT_TEMPLATES.cardHover}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Occupancy</CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.occupancy.rate.toFixed(1)}%</div>
-            <p className="text-xs text-muted-foreground">
-              {stats.occupancy.occupied} of {stats.occupancy.total} rooms occupied
-            </p>
-          </CardContent>
-        </Card>
+        <BentoKpiCard
+          label={locale === "fr" ? "TAUX D'OCCUPATION" : "OCCUPANCY RATE"}
+          value={`${metrics.occupancyRate.toFixed(1)}%`}
+          subtitle={`${metrics.occupiedRooms} / ${metrics.totalRooms} ${locale === "fr" ? "chambres" : "suites"}`}
+          accent="emerald"
+          loading={loading}
+          icon={<Building2 className="h-4 w-4" />}
+          onClick={() => router.push("/admin/rooms")}
+        />
 
-        {/* Users Card */}
-        <Card className={COMPONENT_TEMPLATES.cardHover}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Users</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.users.total}</div>
-            <p className="text-xs text-muted-foreground">
-              {stats.users.clients} clients, {stats.users.employees} employees
-            </p>
-          </CardContent>
-        </Card>
+        <BentoKpiCard
+          label={locale === "fr" ? "UTILISATEURS & STAFF" : "ACCOUNTS & STAFF"}
+          value={metrics.totalUsers}
+          subtitle={`${metrics.clientCount} clients · ${metrics.staffCount} staff`}
+          accent="default"
+          loading={loading}
+          icon={<Users className="h-4 w-4" />}
+          onClick={() => router.push("/admin/users")}
+        />
 
-        {/* System Health Card */}
-        <Card className={COMPONENT_TEMPLATES.cardHover}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-primary">System</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.system.recentBookings}</div>
-            <p className="text-xs text-muted-foreground">
-              Recent bookings • {stats.system.pendingTasks} pending tasks
-            </p>
-          </CardContent>
-        </Card>
+        <BentoKpiCard
+          label={locale === "fr" ? "RÉSERVATIONS (7J)" : "RECENT BOOKINGS (7D)"}
+          value={metrics.recentBookings}
+          delta={failedSourcesCount === 0 ? "NOMINAL" : `${failedSourcesCount} partial`}
+          deltaDirection={failedSourcesCount === 0 ? "neutral" : "down"}
+          subtitle={`${pendingFeedbackCount} ${locale === "fr" ? "avis en attente" : "pending reviews"}`}
+          accent={failedSourcesCount === 0 ? "emerald" : "amber"}
+          loading={loading}
+          icon={<CalendarDays className="h-4 w-4" />}
+          onClick={() => router.push("/admin/reservations")}
+        />
       </div>
 
-      {/* Quick Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Recent Activity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <div className="flex items-center space-x-2">
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">{stats.system.recentBookings} new bookings today</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">{stats.system.feedbackCount} feedback items</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <UserCheck className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm">{stats.system.pendingTasks} pending tasks</span>
-              </div>
+      {/* Row 2: Live Revenue & Yield Trajectory Chart (7 cols) + Live Floor Room Matrix (5 cols) */}
+      <div className="ds-fade-up grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="ds-3d-card relative overflow-hidden rounded-[20px] p-5 xl:col-span-7">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+                {locale === "fr" ? "TRAJECTOIRE REVENUS CONFIRMÉS" : "CONFIRMED REVENUE TRAJECTORY"}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {locale === "fr"
+                  ? "Calculé en direct depuis les réservations PostgreSQL"
+                  : "Computed live from confirmed PostgreSQL reservations"}
+              </p>
             </div>
-          </CardContent>
-        </Card>
+            <button
+              type="button"
+              onClick={() => void fetchDashboardData()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {locale === "fr" ? "Actualiser" : "Refresh"}
+            </button>
+          </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Room Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-sm">Available</span>
-                <Badge variant="default">{stats.occupancy.total - stats.occupancy.occupied}</Badge>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm">Occupied</span>
-                <Badge variant="secondary">{stats.occupancy.occupied}</Badge>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm">Total</span>
-                <Badge variant="outline">{stats.occupancy.total}</Badge>
-              </div>
+          {loading ? (
+            <div className="h-[230px] w-full animate-pulse rounded-xl bg-muted/60" />
+          ) : metrics.revenueSeries.length === 0 ? (
+            <div className="flex h-[230px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 bg-muted/20 text-center px-4">
+              <Inbox className="h-6 w-6 text-muted-foreground" />
+              <p className="text-sm font-medium text-foreground">
+                {locale === "fr"
+                  ? "Aucune donnée de revenus pour cet établissement"
+                  : "No confirmed reservation revenue yet for this property"}
+              </p>
+              <p className="max-w-sm text-xs text-muted-foreground">
+                {locale === "fr"
+                  ? "La courbe s'affichera automatiquement dès qu'une réservation confirmée sera enregistrée."
+                  : "The trajectory curve populates automatically as soon as confirmed bookings exist in PostgreSQL."}
+              </p>
             </div>
-          </CardContent>
-        </Card>
+          ) : (
+            <div className="h-[230px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={metrics.revenueSeries}
+                  margin={{ top: 10, right: 12, left: -10, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="adminCopperFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#E08E45" stopOpacity={0.34} />
+                      <stop offset="100%" stopColor="#E08E45" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="currentColor"
+                    className="text-border/70"
+                  />
+                  <XAxis
+                    dataKey="date"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    className="text-muted-foreground"
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v: number) => `$${v}`}
+                    tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    className="text-muted-foreground"
+                  />
+                  <Tooltip
+                    formatter={(val) => [
+                      `$${Number(val ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+                      "Revenue",
+                    ]}
+                    contentStyle={{
+                      backgroundColor: resolvedTheme === "dark" ? "#141822" : "#FFFFFF",
+                      borderColor: resolvedTheme === "dark" ? "rgba(224,142,69,0.45)" : "#DDE1EA",
+                      borderRadius: "12px",
+                      fontSize: "12px",
+                      fontFamily: "var(--font-mono)",
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#E08E45"
+                    strokeWidth={2.5}
+                    fill="url(#adminCopperFill)"
+                    activeDot={{ r: 5, fill: "#E08E45", stroke: "#FFF7ED", strokeWidth: 2 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-primary">Alerts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {stats.system.alerts > 0 ? (
-              <div className="space-y-2">
-                <div className="flex items-center space-x-2 text-red-600">
-                  <AlertCircle className="h-4 w-4" />
-                  <span className="text-sm">{stats.system.alerts} system alerts</span>
-                </div>
-              </div>
-            ) : (
-              <div className="text-sm text-green-600">All systems operational</div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Live Floor-by-Floor Room Status Grid */}
+        {loading ? (
+          <div className="ds-3d-card h-[312px] animate-pulse rounded-[20px] p-5 xl:col-span-5" />
+        ) : floorTiles.length === 0 ? (
+          <div className="ds-3d-card flex flex-col items-center justify-center gap-2 rounded-[20px] p-8 text-center xl:col-span-5">
+            <BedDouble className="h-6 w-6 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">
+              {locale === "fr" ? "Aucune chambre configurée" : "No suites found for this property"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {locale === "fr"
+                ? "Ajoutez des chambres dans l'onglet Chambres pour activer la matrice."
+                : "Add rooms under Rooms Management to populate the live floor matrix."}
+            </p>
+          </div>
+        ) : (
+          <FloorRoomGrid
+            className="xl:col-span-5"
+            title={locale === "fr" ? "MATRICE DES CHAMBRES" : "LIVE FLOOR ROOM MATRIX"}
+            rooms={floorTiles}
+            onSelectRoom={(room) =>
+              toast.info(`Room #${room.roomNumber} (${room.floor})`, {
+                description: `${room.suiteType ?? "Suite"} · Status: ${room.status}`,
+              })
+            }
+          />
+        )}
+      </div>
+
+      {/* Row 3: Live Reservations Ledger (TanStack Table v9) */}
+      <div className="ds-fade-up space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+            {locale === "fr"
+              ? "REGISTRE DES RÉSERVATIONS EN DIRECT"
+              : "LIVE RESERVATIONS LEDGER"}
+          </h2>
+        </div>
+
+        <EnterpriseDataTable
+          columns={ledgerColumns}
+          data={ledgerRows}
+          loading={loading}
+          pageSize={6}
+          searchPlaceholder={
+            locale === "fr" ? "Rechercher client, chambre, statut..." : "Search guest, room, status..."
+          }
+          emptyTitle={
+            locale === "fr" ? "Aucune réservation enregistrée" : "No reservations found"
+          }
+          emptyDescription={
+            locale === "fr"
+              ? "Les réservations créées sur cet établissement apparaîtront ici en temps réel."
+              : "Bookings created for this property will appear here in real time."
+          }
+        />
       </div>
     </div>
   )

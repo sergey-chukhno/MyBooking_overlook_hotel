@@ -254,10 +254,20 @@ export function canManageSettings(role: UserRole | string | null | undefined): b
 }
 
 export function getDefaultWorkspacePath(role: UserRole | string | null | undefined): string {
-  if (canAccessAdminConsole(role)) {
+  const canonical = normalizeRoleForDisplay(role);
+  if (canonical === "AUDITOR") {
+    return "/admin/audit";
+  }
+  if (canAccessAdminConsole(canonical)) {
     return "/admin";
   }
-  if (canAccessEmployeeConsole(role)) {
+  if (canonical === "HOUSEKEEPING" || canonical === "MAINTENANCE") {
+    return "/employee/housekeeping";
+  }
+  if (canonical === "FRONT_DESK") {
+    return "/employee/front-desk";
+  }
+  if (canAccessEmployeeConsole(canonical)) {
     return "/employee/dashboard";
   }
   return "/rooms";

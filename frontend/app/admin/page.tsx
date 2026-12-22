@@ -1,83 +1,120 @@
 "use client"
 
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { AdminLayout } from '@/components/admin/admin-layout'
-import { DashboardOverview } from '@/components/admin/dashboard-overview'
-import { ProtectedRoute } from '@/components/protected-route'
+import { useEffect } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { CalendarClock, ClipboardList, GraduationCap, Palmtree, Plus } from "lucide-react"
+import { AdminLayout } from "@/components/admin/admin-layout"
+import { DashboardOverview } from "@/components/admin/dashboard-overview"
+import { useAuth } from "@/components/auth-provider"
+import { ProtectedRoute } from "@/components/protected-route"
+import { useLocale } from "@/lib/i18n"
+import { canManageEmployees, canManageReservations, isReadOnlyAuditor } from "@/lib/rbac"
 
 export default function AdminDashboardPage() {
-  const [lastUpdated, setLastUpdated] = useState<string>('')
+  const router = useRouter()
+  const { user } = useAuth()
+  const { locale } = useLocale()
 
+  const role = user?.role
+  const showWorkforceLinks = canManageEmployees(role)
+
+  // Redirect Auditors to their dedicated Compliance & Financial Audit Console
   useEffect(() => {
-    setLastUpdated(new Date().toLocaleString())
-  }, [])
+    if (user && isReadOnlyAuditor(user.role)) {
+      router.replace("/admin/audit")
+    }
+  }, [router, user])
 
   return (
     <ProtectedRoute requiredRole="ADMIN">
-      <AdminLayout>
+      <AdminLayout
+        title={locale === "fr" ? "Poste de Commande Exécutif" : "Executive Command Deck"}
+        subtitle={
+          locale === "fr"
+            ? "Opérations hôtelières en direct — données PostgreSQL multi-établissements"
+            : "Live multi-property hotel operations — zero mock fallbacks"
+        }
+        headerActions={
+          canManageReservations(role) ? (
+            <Link
+              href="/admin/reservations"
+              className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold tracking-tight"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {locale === "fr" ? "Réservations" : "Reservations"}
+              </span>
+            </Link>
+          ) : undefined
+        }
+      >
         <div className="space-y-6">
-          {/* Page Header */}
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
-              <p className="text-muted-foreground">
-                Welcome to the MyBooking admin dashboard
-              </p>
-            </div>
-            {lastUpdated && (
-              <div className="text-sm text-muted-foreground">
-                Last updated: {lastUpdated}
-              </div>
-            )}
-          </div>
-
-          {/* Dashboard Overview */}
           <DashboardOverview />
 
-          {/* HR Management System */}
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-xl font-semibold text-foreground mb-2">HR Management System</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                Manage employee tasks, shifts, training, and leave requests
-              </p>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Link 
-                href="/admin/tasks" 
-                className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
-              >
-                <h3 className="font-medium text-foreground">Task Management</h3>
-                <p className="text-sm text-muted-foreground">Assign and monitor employee tasks</p>
-              </Link>
-              
-              <Link 
-                href="/admin/shifts" 
-                className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
-              >
-                <h3 className="font-medium text-foreground">Shift Management</h3>
-                <p className="text-sm text-muted-foreground">Schedule and manage employee shifts</p>
-              </Link>
-              
-              <Link 
-                href="/admin/training" 
-                className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
-              >
-                <h3 className="font-medium text-foreground">Training Management</h3>
-                <p className="text-sm text-muted-foreground">Assign and track employee training</p>
-              </Link>
-              
-              <Link 
-                href="/admin/leave" 
-                className="p-4 border border-border rounded-lg hover:bg-muted transition-colors"
-              >
-                <h3 className="font-medium text-foreground">Leave Management</h3>
-                <p className="text-sm text-muted-foreground">Approve and manage leave requests</p>
-              </Link>
-            </div>
-          </div>
+          {/* Workforce & HR Quick Access (strictly gated to roles with employee management) */}
+          {showWorkforceLinks && (
+            <section className="ds-fade-up space-y-3">
+              <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-muted-foreground">
+                {locale === "fr" ? "Gestion des Équipes & RH" : "Workforce & HR Operations"}
+              </h2>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  {
+                    href: "/admin/tasks",
+                    title: locale === "fr" ? "Tâches" : "Task Management",
+                    desc:
+                      locale === "fr"
+                        ? "Assigner et suivre les tâches opérationnelles"
+                        : "Assign and monitor operational tasks",
+                    icon: <ClipboardList className="h-4 w-4 text-[#E08E45]" />,
+                  },
+                  {
+                    href: "/admin/shifts",
+                    title: locale === "fr" ? "Plannings & Shifts" : "Shift Scheduling",
+                    desc:
+                      locale === "fr"
+                        ? "Planifier les équipes par établissement"
+                        : "Schedule property staff shifts",
+                    icon: <CalendarClock className="h-4 w-4 text-[#E08E45]" />,
+                  },
+                  {
+                    href: "/admin/training",
+                    title: locale === "fr" ? "Formations" : "Staff Training",
+                    desc:
+                      locale === "fr"
+                        ? "Suivre les certifications et formations"
+                        : "Assign and track compliance trainings",
+                    icon: <GraduationCap className="h-4 w-4 text-[#E08E45]" />,
+                  },
+                  {
+                    href: "/admin/leave",
+                    title: locale === "fr" ? "Congés" : "Leave Requests",
+                    desc:
+                      locale === "fr"
+                        ? "Approuver les demandes d'absence"
+                        : "Review and approve staff leave",
+                    icon: <Palmtree className="h-4 w-4 text-[#E08E45]" />,
+                  },
+                ].map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="ds-3d-card group flex flex-col gap-2 rounded-[20px] p-4 hover:-translate-y-0.5"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#E08E45]/30 bg-[#E08E45]/10">
+                        {item.icon}
+                      </span>
+                      <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{item.desc}</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </AdminLayout>
     </ProtectedRoute>

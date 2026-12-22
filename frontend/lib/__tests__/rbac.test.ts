@@ -64,24 +64,33 @@ describe("10-role hospitality RBAC helpers", () => {
   });
 
   it("enforces console access and default workspace paths across all 10 roles", () => {
-    // Admin console roles
+    // Executive / Management admin console roles
     for (const role of [
       "SUPER_ADMIN",
       "ADMIN",
       "PROPERTY_MANAGER",
       "REVENUE_MANAGER",
       "EVENT_COORDINATOR",
-      "AUDITOR",
     ] as const) {
       expect(canAccessAdminConsole(role)).toBe(true);
       expect(getDefaultWorkspacePath(role)).toBe("/admin");
     }
 
-    // Operational staff roles (employee console only)
-    for (const role of ["HOUSEKEEPING", "MAINTENANCE", "FRONT_DESK", "EMPLOYEE"] as const) {
+    // Compliance Auditor lands on dedicated /admin/audit workspace
+    expect(canAccessAdminConsole("AUDITOR")).toBe(true);
+    expect(getDefaultWorkspacePath("AUDITOR")).toBe("/admin/audit");
+
+    // Operational staff roles land on their purpose-built workspaces
+    for (const role of ["HOUSEKEEPING", "MAINTENANCE"] as const) {
       expect(canAccessAdminConsole(role)).toBe(false);
       expect(canAccessEmployeeConsole(role)).toBe(true);
-      expect(getDefaultWorkspacePath(role)).toBe("/employee/dashboard");
+      expect(getDefaultWorkspacePath(role)).toBe("/employee/housekeeping");
+    }
+
+    for (const role of ["FRONT_DESK", "EMPLOYEE"] as const) {
+      expect(canAccessAdminConsole(role)).toBe(false);
+      expect(canAccessEmployeeConsole(role)).toBe(true);
+      expect(getDefaultWorkspacePath(role)).toBe("/employee/front-desk");
     }
 
     // Auditor is admin read-only console, not employee operational console
