@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Bell, MessageSquare, Clock, AlertTriangle, Info, CheckCircle, Send, Eye, Users } from "lucide-react"
-import EmployeeNavigation from "@/components/employee-navigation"
+import { StaffWorkspaceShell } from "@/components/employee/staff-workspace-shell"
 import { useAuth } from "@/components/auth-provider"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { announcementApi, type Announcement as ApiAnnouncement } from "@/lib/api"
@@ -122,14 +122,14 @@ export default function EmployeeAnnouncements() {
   const getAnnouncementColor = (type: Announcement["type"]) => {
     switch (type) {
       case "urgent":
-        return "border-l-red-500 bg-red-50"
+        return "border-l-rose-500 bg-rose-500/8"
       case "warning":
-        return "border-l-yellow-500 bg-yellow-50"
+        return "border-l-amber-500 bg-amber-500/8"
       case "success":
-        return "border-l-green-500 bg-green-50"
+        return "border-l-emerald-500 bg-emerald-500/8"
       case "info":
       default:
-        return "border-l-blue-500 bg-blue-50"
+        return "border-l-[#E08E45] bg-card"
     }
   }
 
@@ -204,27 +204,18 @@ export default function EmployeeAnnouncements() {
   const unreadCount = announcements.filter((a) => !a.isRead).length
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <EmployeeNavigation />
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-                <Bell className="h-8 w-8 text-blue-600" />
-                Announcements
-              </h1>
-              <p className="text-gray-600 mt-2">Stay updated with company news and important information</p>
-            </div>
-            {unreadCount > 0 && (
-              <Badge variant="destructive" className="text-sm">
-                {unreadCount} unread
-              </Badge>
-            )}
-          </div>
-        </div>
+    <StaffWorkspaceShell
+      title="Team Announcements"
+      subtitle="Live property briefings and operational notices"
+      headerActions={
+        unreadCount > 0 ? (
+          <Badge variant="destructive" className="text-xs font-mono">
+            {unreadCount} unread
+          </Badge>
+        ) : undefined
+      }
+    >
+      <div className="max-w-4xl mx-auto">
 
         {/* Announcements List */}
         {fetchError && (
@@ -394,6 +385,6 @@ export default function EmployeeAnnouncements() {
           </DialogContent>
         </Dialog>
       </div>
-    </div>
+    </StaffWorkspaceShell>
   )
 }
