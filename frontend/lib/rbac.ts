@@ -79,6 +79,83 @@ export function normalizeRoleForDisplay(role: UserRole | string | null | undefin
   return "GUEST";
 }
 
+const ROLE_BADGE_CLASSES: Record<CanonicalRole, string> = {
+  SUPER_ADMIN:
+    "border-[#E08E45]/45 bg-[#E08E45]/15 text-[#A85917] dark:text-[#F0A45D]",
+  PROPERTY_MANAGER:
+    "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  AUDITOR:
+    "border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  REVENUE_MANAGER:
+    "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  EVENT_COORDINATOR:
+    "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  FRONT_DESK:
+    "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  HOUSEKEEPING:
+    "border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  MAINTENANCE:
+    "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300",
+  CLIENT:
+    "border-slate-500/35 bg-slate-500/15 text-slate-700 dark:text-slate-300",
+  GUEST:
+    "border-slate-500/35 bg-slate-500/15 text-slate-700 dark:text-slate-300",
+};
+
+/**
+ * Returns harmonized DS-001 Dark & Light Tailwind pill classes for any canonical
+ * or legacy role alias.
+ */
+export function getRoleBadgeClass(role: UserRole | string | null | undefined): string {
+  return ROLE_BADGE_CLASSES[normalizeRoleForDisplay(role)];
+}
+
+const DEPARTMENT_BADGE_CLASSES: Record<string, string> = {
+  HOUSEKEEPING:
+    "border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  FRONT_DESK:
+    "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  MAINTENANCE:
+    "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300",
+  MANAGEMENT:
+    "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  SECURITY:
+    "border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  FOOD_AND_BEVERAGE:
+    "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  ALL: "border-[#E08E45]/45 bg-[#E08E45]/15 text-[#A85917] dark:text-[#F0A45D]",
+};
+
+/**
+ * Returns harmonized DS-001 Dark & Light Tailwind pill classes for any hotel
+ * department (accepts both snake_case and space-separated labels).
+ */
+export function getDepartmentBadgeClass(department: string | null | undefined): string {
+  const key = (department ?? "").trim().toUpperCase().replace(/\s+/g, "_");
+  return DEPARTMENT_BADGE_CLASSES[key] ?? DEPARTMENT_BADGE_CLASSES.ALL;
+}
+
+const EVENT_CATEGORY_BADGE_CLASSES: Record<string, string> = {
+  SPA: "border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  CONFERENCE: "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  WEDDING: "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  YOGA_CLASS: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  FITNESS: "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300",
+  WORKSHOP: "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  MEETING: "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+  TRAINING: "border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  SOCIAL: "border-[#E08E45]/45 bg-[#E08E45]/15 text-[#A85917] dark:text-[#F0A45D]",
+};
+
+/**
+ * Returns harmonized DS-001 Dark & Light Tailwind pill classes for any hotel
+ * event category (accepts both snake_case and space-separated labels).
+ */
+export function getEventCategoryBadgeClass(category: string | null | undefined): string {
+  const key = (category ?? "").trim().toUpperCase().replace(/\s+/g, "_");
+  return EVENT_CATEGORY_BADGE_CLASSES[key] ?? EVENT_CATEGORY_BADGE_CLASSES.SOCIAL;
+}
+
 export function getRoleLabel(role: UserRole | string | null | undefined): string {
   return ROLE_LABELS[normalizeRoleForDisplay(role)];
 }
@@ -131,8 +208,7 @@ export function canManageProperties(role: UserRole | string | null | undefined):
 }
 
 export function canManageUsers(role: UserRole | string | null | undefined): boolean {
-  const canonical = normalizeRoleForDisplay(role);
-  return canonical === "SUPER_ADMIN" || canonical === "PROPERTY_MANAGER";
+  return normalizeRoleForDisplay(role) === "SUPER_ADMIN";
 }
 
 export function canViewUsers(role: UserRole | string | null | undefined): boolean {
@@ -226,12 +302,7 @@ export function canViewFeedback(role: UserRole | string | null | undefined): boo
 }
 
 export function canManageLoyalty(role: UserRole | string | null | undefined): boolean {
-  const canonical = normalizeRoleForDisplay(role);
-  return (
-    canonical === "REVENUE_MANAGER" ||
-    canonical === "PROPERTY_MANAGER" ||
-    canonical === "SUPER_ADMIN"
-  );
+  return normalizeRoleForDisplay(role) === "SUPER_ADMIN";
 }
 
 export function canViewLoyalty(role: UserRole | string | null | undefined): boolean {

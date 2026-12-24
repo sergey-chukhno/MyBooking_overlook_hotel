@@ -21,6 +21,7 @@ import {
   DollarSign,
   Inbox,
   RefreshCw,
+  Sparkles,
   Users,
 } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
@@ -34,6 +35,14 @@ import {
   type RoomKeycapStatus,
 } from "@/components/ds"
 import { useLocale } from "@/lib/i18n"
+import {
+  canViewEvents,
+  canViewFeedback,
+  canViewReservations,
+  canViewRooms,
+  canViewUsers,
+  getEventCategoryBadgeClass,
+} from "@/lib/rbac"
 import {
   adminApi,
   apiClient,
@@ -62,6 +71,16 @@ interface ReservationLedgerRow {
   currency: string
 }
 
+interface EventLedgerRow {
+  id: string
+  title: string
+  category: string
+  date: string
+  capacity: number
+  price: number
+  currency: string
+}
+
 function mapRoomStatusToKeycap(status: string | undefined): RoomKeycapStatus {
   const normalized = (status ?? "").trim().toUpperCase()
   if (normalized === "AVAILABLE" || normalized === "INS" || normalized === "VC") return "INS"
@@ -81,8 +100,14 @@ function deriveFloorLabel(roomNumber: string): string {
 export function DashboardOverview() {
   const router = useRouter()
   const { resolvedTheme } = useTheme()
-  const { activePropertyPublicId } = useAuth()
+  const { user, activePropertyPublicId } = useAuth()
   const { locale } = useLocale()
+
+  const allowReservations = canViewReservations(user?.role)
+  const allowRooms = canViewRooms(user?.role)
+  const allowEvents = canViewEvents(user?.role)
+  const allowFeedback = canViewFeedback(user?.role)
+  const allowUsers = canViewUsers(user?.role)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -97,36 +122,52 @@ export function DashboardOverview() {
     setLoading(true)
     setError(null)
     const failedSources: string[] = []
+    const attemptedSources =
+      Number(allowReservations) +
+      Number(allowRooms) +
+      Number(allowEvents) +
+      Number(allowFeedback) +
+      Number(allowUsers)
 
     try {
       const [reservationsData, roomsData, eventsData, feedbackData, usersData] = await Promise.all([
-        apiClient
-          .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=250")
-          .catch(() => {
-            failedSources.push("reservations")
-            return { content: [] as Reservation[] }
-          }),
-        apiClient
-          .get<PaginatedResponse<Room>>("/rooms?page=0&size=250")
-          .catch(() => {
-            failedSources.push("rooms")
-            return { content: [] as Room[] }
-          }),
-        adminApi.getAllEvents().catch(() => {
-          failedSources.push("events")
-          return { content: [] as Event[] }
-        }),
-        feedbackApi.getAllFeedbacks().catch(() => {
-          failedSources.push("feedback")
-          return { content: [] as { replies?: unknown[] }[] }
-        }),
-        authApi.getAllUsers().catch(() => {
-          failedSources.push("users")
-          return [] as User[]
-        }),
+        allowReservations
+          ? apiClient
+              .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=250")
+              .catch(() => {
+                failedSources.push("reservations")
+                return { content: [] as Reservation[] }
+              })
+          : Promise.resolve({ content: [] as Reservation[] }),
+        allowRooms
+          ? apiClient
+              .get<PaginatedResponse<Room>>("/rooms?page=0&size=250")
+              .catch(() => {
+                failedSources.push("rooms")
+                return { content: [] as Room[] }
+              })
+          : Promise.resolve({ content: [] as Room[] }),
+        allowEvents
+          ? adminApi.getAllEvents().catch(() => {
+              failedSources.push("events")
+              return { content: [] as Event[] }
+            })
+          : Promise.resolve({ content: [] as Event[] }),
+        allowFeedback
+          ? feedbackApi.getAllFeedbacks().catch(() => {
+              failedSources.push("feedback")
+              return { content: [] as { replies?: unknown[] }[] }
+            })
+          : Promise.resolve({ content: [] as { replies?: unknown[] }[] }),
+        allowUsers
+          ? authApi.getAllUsers().catch(() => {
+              failedSources.push("users")
+              return [] as User[]
+            })
+          : Promise.resolve([] as User[]),
       ])
 
-      if (failedSources.length === 5) {
+      if (attemptedSources > 0 && failedSources.length === attemptedSources) {
         setError("Unable to reach backend dashboard APIs. Check connectivity or role permissions.")
         return
       }
@@ -145,7 +186,7 @@ export function DashboardOverview() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [allowEvents, allowFeedback, allowReservations, allowRooms, allowUsers])
 
   useEffect(() => {
     void fetchDashboardData()
@@ -193,9 +234,20 @@ export function DashboardOverview() {
 
     const sparkline = revenueSeries.length >= 2 ? revenueSeries.map((p) => p.revenue) : undefined
 
+    const totalEventCapacity = events.reduce(
+      (sum, e) => sum + (Number(e.capacity ?? e.maxCapacity) || 0),
+      0,
+    )
+    const eventTypeCount = new Set(events.map((e) => e.eventType || "GENERAL")).size
+
     return {
+      roomRevenue,
+      eventRevenue,
       totalRevenue,
       adr,
+      confirmedCount: confirmed.length,
+      totalEventCapacity,
+      eventTypeCount,
       totalRooms,
       occupiedRooms,
       occupancyRate,
@@ -286,6 +338,71 @@ export function DashboardOverview() {
     [locale],
   )
 
+  const eventRows: EventLedgerRow[] = useMemo(
+    () =>
+      events.slice(0, 50).map((e) => ({
+        id: String(e.publicId ?? e.id),
+        title: e.name || e.title || "Untitled Event",
+        category: e.eventType || "GENERAL",
+        date: (e.startAt ?? e.createdAt ?? "").slice(0, 10) || "—",
+        capacity: Number(e.capacity ?? e.maxCapacity) || 0,
+        price: Number(e.price) || 0,
+        currency: e.currency ?? "USD",
+      })),
+    [events],
+  )
+
+  const eventColumns: EnterpriseColumnDef<EventLedgerRow>[] = useMemo(
+    () => [
+      {
+        accessorKey: "title",
+        header: locale === "fr" ? "Événement" : "Title",
+        cell: ({ row }) => (
+          <span className="font-medium text-foreground">{row.original.title}</span>
+        ),
+      },
+      {
+        accessorKey: "category",
+        header: locale === "fr" ? "Catégorie" : "Category",
+        cell: ({ row }) => (
+          <span
+            className={`${getEventCategoryBadgeClass(row.original.category)} inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide`}
+          >
+            {row.original.category.replace(/_/g, " ")}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "date",
+        header: locale === "fr" ? "Date" : "Date",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {row.original.date}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "capacity",
+        header: locale === "fr" ? "Capacité" : "Capacity",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-foreground tabular-nums">
+            {row.original.capacity}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "price",
+        header: locale === "fr" ? "Prix" : "Price",
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+            ${row.original.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        ),
+      },
+    ],
+    [locale],
+  )
+
   if (error) {
     return (
       <div
@@ -313,6 +430,97 @@ export function DashboardOverview() {
     )
   }
 
+  if (allowEvents && !allowReservations) {
+    return (
+      <div className="space-y-6">
+        <div className="ds-fade-up grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <BentoKpiCard
+            label={locale === "fr" ? "ÉVÉNEMENTS ACTIFS" : "HOSTED EVENTS"}
+            value={events.length}
+            subtitle={
+              events.length > 0
+                ? `${metrics.eventTypeCount} ${locale === "fr" ? "catégories" : "categories"}`
+                : locale === "fr"
+                  ? "Aucun événement planifié"
+                  : "No events scheduled yet"
+            }
+            accent="copper"
+            loading={loading}
+            icon={<Sparkles className="h-4 w-4" />}
+            onClick={() => router.push("/admin/events")}
+          />
+          <BentoKpiCard
+            label={locale === "fr" ? "REVENUS ÉVÉNEMENTS" : "EVENT REVENUE"}
+            value={`$${metrics.eventRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            subtitle={
+              events.length > 0
+                ? `Avg $${(metrics.eventRevenue / events.length).toFixed(0)} / event`
+                : locale === "fr"
+                  ? "Aucun tarif actif"
+                  : "No active pricing"
+            }
+            accent="emerald"
+            loading={loading}
+            icon={<DollarSign className="h-4 w-4" />}
+            onClick={() => router.push("/admin/events")}
+          />
+          <BentoKpiCard
+            label={locale === "fr" ? "CAPACITÉ TOTALE" : "TOTAL CAPACITY"}
+            value={metrics.totalEventCapacity}
+            subtitle={locale === "fr" ? "Places cumulées" : "Combined guest seats"}
+            accent="default"
+            loading={loading}
+            icon={<Users className="h-4 w-4" />}
+            onClick={() => router.push("/admin/events")}
+          />
+          <BentoKpiCard
+            label={locale === "fr" ? "CATÉGORIES" : "EVENT CATEGORIES"}
+            value={metrics.eventTypeCount}
+            delta={failedSourcesCount === 0 ? "NOMINAL" : `${failedSourcesCount} partial`}
+            deltaDirection={failedSourcesCount === 0 ? "neutral" : "down"}
+            subtitle={locale === "fr" ? "Types de programmation" : "Active event formats"}
+            accent={failedSourcesCount === 0 ? "emerald" : "amber"}
+            loading={loading}
+            icon={<CalendarDays className="h-4 w-4" />}
+            onClick={() => router.push("/admin/events")}
+          />
+        </div>
+
+        <div className="ds-fade-up space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+              {locale === "fr" ? "PROGRAMMATION DES ÉVÉNEMENTS" : "LIVE EVENTS SCHEDULE"}
+            </h2>
+            <button
+              type="button"
+              onClick={() => router.push("/admin/events")}
+              className="ds-3d-copper-btn inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {locale === "fr" ? "Gérer les événements" : "Manage Events"}
+            </button>
+          </div>
+
+          <EnterpriseDataTable
+            columns={eventColumns}
+            data={eventRows}
+            loading={loading}
+            pageSize={6}
+            searchPlaceholder={
+              locale === "fr" ? "Rechercher événement, catégorie..." : "Search title, category..."
+            }
+            emptyTitle={locale === "fr" ? "Aucun événement trouvé" : "No events found"}
+            emptyDescription={
+              locale === "fr"
+                ? "Les événements programmés pour cet établissement apparaîtront ici."
+                : "Events scheduled for this property will appear here."
+            }
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       {/* Row 1: 4 Tactile 3D Bento KPI Cards (100% real backend aggregates) */}
@@ -321,11 +529,13 @@ export function DashboardOverview() {
           label={locale === "fr" ? "REVENUS CONFIRMÉS" : "CONFIRMED REVENUE"}
           value={`$${metrics.totalRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           subtitle={
-            metrics.adr > 0
-              ? `Avg $${metrics.adr.toFixed(0)} / stay`
-              : locale === "fr"
-                ? "Aucune réservation confirmée"
-                : "No confirmed stays yet"
+            allowEvents && events.length > 0 && allowReservations
+              ? `Rooms $${metrics.roomRevenue.toFixed(0)} · Events $${metrics.eventRevenue.toFixed(0)}`
+              : metrics.adr > 0
+                ? `Avg $${metrics.adr.toFixed(0)} / stay`
+                : locale === "fr"
+                  ? "Aucune réservation confirmée"
+                  : "No confirmed stays yet"
           }
           accent="copper"
           loading={loading}
@@ -344,22 +554,38 @@ export function DashboardOverview() {
           onClick={() => router.push("/admin/rooms")}
         />
 
-        <BentoKpiCard
-          label={locale === "fr" ? "UTILISATEURS & STAFF" : "ACCOUNTS & STAFF"}
-          value={metrics.totalUsers}
-          subtitle={`${metrics.clientCount} clients · ${metrics.staffCount} staff`}
-          accent="default"
-          loading={loading}
-          icon={<Users className="h-4 w-4" />}
-          onClick={() => router.push("/admin/users")}
-        />
+        {allowUsers ? (
+          <BentoKpiCard
+            label={locale === "fr" ? "UTILISATEURS & STAFF" : "ACCOUNTS & STAFF"}
+            value={metrics.totalUsers}
+            subtitle={`${metrics.clientCount} clients · ${metrics.staffCount} staff`}
+            accent="default"
+            loading={loading}
+            icon={<Users className="h-4 w-4" />}
+            onClick={() => router.push("/admin/users")}
+          />
+        ) : (
+          <BentoKpiCard
+            label={locale === "fr" ? "SÉJOURS CONFIRMÉS" : "CONFIRMED STAYS"}
+            value={metrics.confirmedCount}
+            subtitle={`ADR $${metrics.adr.toFixed(0)}`}
+            accent="default"
+            loading={loading}
+            icon={<BedDouble className="h-4 w-4" />}
+            onClick={() => router.push("/admin/reservations")}
+          />
+        )}
 
         <BentoKpiCard
           label={locale === "fr" ? "RÉSERVATIONS (7J)" : "RECENT BOOKINGS (7D)"}
           value={metrics.recentBookings}
           delta={failedSourcesCount === 0 ? "NOMINAL" : `${failedSourcesCount} partial`}
           deltaDirection={failedSourcesCount === 0 ? "neutral" : "down"}
-          subtitle={`${pendingFeedbackCount} ${locale === "fr" ? "avis en attente" : "pending reviews"}`}
+          subtitle={
+            allowFeedback
+              ? `${pendingFeedbackCount} ${locale === "fr" ? "avis en attente" : "pending reviews"}`
+              : `${metrics.totalRooms} ${locale === "fr" ? "chambres suivies" : "tracked suites"}`
+          }
           accent={failedSourcesCount === 0 ? "emerald" : "amber"}
           loading={loading}
           icon={<CalendarDays className="h-4 w-4" />}
@@ -381,14 +607,6 @@ export function DashboardOverview() {
                   : "Computed live from confirmed PostgreSQL reservations"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void fetchDashboardData()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <RefreshCw className="h-3 w-3" />
-              {locale === "fr" ? "Actualiser" : "Refresh"}
-            </button>
           </div>
 
           {loading ? (

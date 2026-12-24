@@ -36,7 +36,7 @@ export function StaffWorkspaceShell({
   children,
 }: StaffWorkspaceShellProps) {
   const pathname = usePathname()
-  const { user, properties, logout } = useAuth()
+  const { user, logout } = useAuth()
   const { locale, t } = useLocale()
 
   const role = user?.role
@@ -56,16 +56,18 @@ export function StaffWorkspaceShell({
       })
     }
 
-    primaryItems.push({
-      id: "staff-housekeeping",
-      label: isMaintenance
-        ? locale === "fr"
-          ? "Maintenance"
-          : "Engineering"
-        : t("nav.housekeeping"),
-      href: "/employee/housekeeping",
-      icon: isMaintenance ? <Wrench className="h-4 w-4" /> : <BedDouble className="h-4 w-4" />,
-    })
+    if (!canFrontDesk || canonicalRole === "PROPERTY_MANAGER" || canonicalRole === "SUPER_ADMIN") {
+      primaryItems.push({
+        id: "staff-housekeeping",
+        label: isMaintenance
+          ? locale === "fr"
+            ? "Maintenance"
+            : "Engineering"
+          : t("nav.housekeeping"),
+        href: "/employee/housekeeping",
+        icon: isMaintenance ? <Wrench className="h-4 w-4" /> : <BedDouble className="h-4 w-4" />,
+      })
+    }
 
     const teamItems: WorkspaceNavItem[] = [
       {
@@ -92,19 +94,12 @@ export function StaffWorkspaceShell({
         items: teamItems,
       },
     ]
-  }, [canFrontDesk, isMaintenance, locale, t])
+  }, [canFrontDesk, canonicalRole, isMaintenance, locale, t])
 
   const displayName =
     user?.firstName || user?.lastName
       ? `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim()
       : getRoleLabel(role)
-
-  const liveStatusLabel =
-    properties.length > 0
-      ? locale === "fr"
-        ? `EN DIRECT · ${properties.length} ${properties.length === 1 ? "HÔTEL" : "HÔTELS"}`
-        : `LIVE · ${properties.length} ${properties.length === 1 ? "PROPERTY" : "PROPERTIES"}`
-      : undefined
 
   return (
     <WorkspaceShell
@@ -116,7 +111,6 @@ export function StaffWorkspaceShell({
       userEmail={user?.email}
       userRole={role}
       showPropertySwitcher
-      liveStatusLabel={liveStatusLabel}
       onLogout={() => void logout()}
       headerActions={headerActions}
     >

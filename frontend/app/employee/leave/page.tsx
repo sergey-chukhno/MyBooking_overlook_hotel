@@ -1,14 +1,25 @@
-import { ProtectedRoute } from "@/components/protected-route"
+"use client"
+
+import { StaffWorkspaceShell } from "@/components/employee/staff-workspace-shell"
 import EmployeeLeaveRequests from "@/components/employee-leave-requests"
+import { ProtectedRoute } from "@/components/protected-route"
+import { useLocale } from "@/lib/i18n"
 
 export default function EmployeeLeavePage() {
+  const { locale } = useLocale()
+
   return (
     <ProtectedRoute requiredRole="EMPLOYEE">
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <EmployeeLeaveRequests />
-        </div>
-      </div>
+      <StaffWorkspaceShell
+        title={locale === "fr" ? "Demandes de Congés" : "Leave Requests"}
+        subtitle={
+          locale === "fr"
+            ? "Soumettez vos demandes d'absence et suivez leur validation"
+            : "Submit leave requests and track manager approvals"
+        }
+      >
+        <EmployeeLeaveRequests />
+      </StaffWorkspaceShell>
     </ProtectedRoute>
   )
 }

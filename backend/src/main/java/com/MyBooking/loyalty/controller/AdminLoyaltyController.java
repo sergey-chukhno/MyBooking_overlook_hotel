@@ -23,7 +23,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/admin/loyalty")
-@PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePricingAndLoyalty(authentication)")
 public class AdminLoyaltyController {
 
     private final LoyaltyService loyaltyService;
@@ -34,27 +33,32 @@ public class AdminLoyaltyController {
     }
 
     @GetMapping("/accounts")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAllLoyaltyAccounts(Pageable pageable) {
         return ResponseEntity.ok(loyaltyService.getAllLoyaltyAccountsAsDto(pageable));
     }
 
     @GetMapping("/accounts/{accountPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByPublicId(@PathVariable UUID accountPublicId) {
         return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByPublicIdAsDto(accountPublicId));
     }
 
     @GetMapping("/accounts/user/{userPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByUserPublicId(@PathVariable UUID userPublicId) {
         return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByUserPublicIdAsDto(userPublicId));
     }
 
     @DeleteMapping("/accounts/{accountPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePricingAndLoyalty(authentication)")
     public ResponseEntity<Void> deleteLoyaltyAccount(@PathVariable UUID accountPublicId) {
         loyaltyService.deleteLoyaltyAccountByPublicId(accountPublicId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/accounts/high-balance")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAccountsWithHighBalance(
             @RequestParam(defaultValue = "1000") Integer threshold,
             Pageable pageable) {
@@ -62,16 +66,19 @@ public class AdminLoyaltyController {
     }
 
     @GetMapping("/accounts/zero-balance")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAccountsWithZeroBalance(Pageable pageable) {
         return ResponseEntity.ok(loyaltyService.getAccountsWithZeroBalanceAsDto(pageable));
     }
 
     @GetMapping("/transactions")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getAllTransactions(Pageable pageable) {
         return ResponseEntity.ok(loyaltyService.getAllTransactionsAsDto(pageable));
     }
 
     @GetMapping("/transactions/user/{userPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getTransactionsByUserPublicId(
             @PathVariable UUID userPublicId,
             Pageable pageable) {
@@ -79,6 +86,7 @@ public class AdminLoyaltyController {
     }
 
     @GetMapping("/transactions/high-value")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getHighValueTransactions(
             @RequestParam(defaultValue = "1000") Integer threshold,
             Pageable pageable) {
@@ -86,6 +94,7 @@ public class AdminLoyaltyController {
     }
 
     @GetMapping("/transactions/type/{type}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getTransactionsByType(
             @PathVariable LoyaltyTxType type,
             Pageable pageable) {
@@ -93,6 +102,7 @@ public class AdminLoyaltyController {
     }
 
     @PostMapping("/earn-points")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePricingAndLoyalty(authentication)")
     public ResponseEntity<LoyaltyTransactionResponseDto> earnPoints(@Valid @RequestBody EarnPointsRequestDto request) {
         LoyaltyTransactionResponseDto response = loyaltyService.earnPointsByPublicIdAsDto(
             request.getUserPublicId(), request.getAmount(), request.getReason(), request.getReservationPublicId());
@@ -100,6 +110,7 @@ public class AdminLoyaltyController {
     }
 
     @PostMapping("/redeem-points")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePricingAndLoyalty(authentication)")
     public ResponseEntity<LoyaltyTransactionResponseDto> redeemPoints(@Valid @RequestBody RedeemPointsRequestDto request) {
         LoyaltyTransactionResponseDto response = loyaltyService.redeemPointsByUserPublicIdAsDto(
             request.getUserPublicId(), request.getPoints(), request.getReason());
@@ -107,6 +118,7 @@ public class AdminLoyaltyController {
     }
 
     @GetMapping("/statistics")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canViewAdminLoyalty(authentication)")
     public ResponseEntity<LoyaltyStatisticsDto> getLoyaltyStatistics() {
         return ResponseEntity.ok(loyaltyService.getLoyaltyStatisticsAsDto());
     }

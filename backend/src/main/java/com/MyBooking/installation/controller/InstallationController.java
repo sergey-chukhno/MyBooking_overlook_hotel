@@ -22,14 +22,14 @@ public class InstallationController {
     private InstallationService installationService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN', 'SUPER_ADMIN', 'PROPERTY_MANAGER', 'EVENT_COORDINATOR', 'REVENUE_MANAGER', 'AUDITOR')")
     public ResponseEntity<List<InstallationResponseDto>> getAllInstallations() {
         List<InstallationResponseDto> responseDtos = installationService.getAllInstallationsForApi();
         return ResponseEntity.ok(responseDtos);
     }
 
     @GetMapping("/{installationPublicId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN', 'SUPER_ADMIN', 'PROPERTY_MANAGER', 'EVENT_COORDINATOR', 'REVENUE_MANAGER', 'AUDITOR')")
     public ResponseEntity<InstallationResponseDto> getInstallationByPublicId(@PathVariable UUID installationPublicId) {
         InstallationResponseDto responseDto = installationService.getInstallationByPublicIdForApi(installationPublicId);
         return ResponseEntity.ok(responseDto);

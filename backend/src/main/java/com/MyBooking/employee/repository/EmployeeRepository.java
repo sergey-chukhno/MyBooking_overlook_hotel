@@ -23,6 +23,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     // ==================== BASIC QUERIES ====================
 
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
+    @Override
+    Page<Employee> findAll(Pageable pageable);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Optional<Employee> findByPublicId(UUID publicId);
 
     boolean existsByPublicId(UUID publicId);
@@ -65,6 +69,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     /**
      * Find all employees by status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Page<Employee> findByStatus(EmployeeStatus status, Pageable pageable);
     
     /**
@@ -75,6 +80,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     /**
      * Find active employees
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     @Query("SELECT e FROM Employee e WHERE e.status = 'ACTIVE'")
     List<Employee> findActiveEmployees();
     
@@ -89,11 +95,13 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     /**
      * Find employees by job title
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     List<Employee> findByJobTitle(String jobTitle);
     
     /**
      * Find employees by job title with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Page<Employee> findByJobTitle(String jobTitle, Pageable pageable);
     
     /**
@@ -129,6 +137,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     /**
      * Find employees by status and job title with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Page<Employee> findByStatusAndJobTitle(EmployeeStatus status, String jobTitle, Pageable pageable);
     
     /**

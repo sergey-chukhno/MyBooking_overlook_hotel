@@ -1,12 +1,14 @@
 "use client"
 
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { 
   Calendar, 
+  Download,
   Search, 
   Filter, 
   Plus,
@@ -19,10 +21,21 @@ import {
   CheckCircle,
   XCircle
 } from 'lucide-react'
+import { AdminLayout } from '@/components/admin/admin-layout'
+import { useAuth } from '@/components/auth-provider'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, Reservation, UpdateReservationRequest } from '@/lib/api'
+import { downloadCsvFile } from '@/lib/csv-export'
+import { canManageReservations } from '@/lib/rbac'
+
+function formatReservationRef(reservation: Reservation): string {
+  const raw = String(reservation.publicId ?? reservation.id ?? '').replace(/-/g, '')
+  return raw ? raw.slice(0, 8).toUpperCase() : '—'
+}
 
 export function ReservationManagement() {
+  const { user: currentUser } = useAuth()
+  const canWriteReservations = canManageReservations(currentUser?.role)
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -175,38 +188,80 @@ export function ReservationManagement() {
     return matchesSearch && matchesStatus
   })
 
+  const handleExportReservationsCsv = () => {
+    if (filteredReservations.length === 0) {
+      toast.info('No reservations available to export')
+      return
+    }
+    const headers = [
+      'Reference',
+      'Guest',
+      'Email',
+      'Room',
+      'Suite Type',
+      'Check-In',
+      'Check-Out',
+      'Guests',
+      'Total',
+      'Currency',
+      'Status',
+    ]
+    const rows = filteredReservations.map((r) => [
+      formatReservationRef(r),
+      r.clientName,
+      r.clientEmail,
+      r.roomNumber,
+      r.roomType,
+      r.checkIn,
+      r.checkOut,
+      r.numberOfGuests,
+      r.totalPrice,
+      r.currency,
+      r.status,
+    ])
+    downloadCsvFile('mybooking-reservations-ledger.csv', headers, rows)
+    toast.success(`Exported ${filteredReservations.length} reservations to CSV`)
+  }
+
+  const headerActions = (
+    <button
+      type="button"
+      onClick={handleExportReservationsCsv}
+      className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+    >
+      <Download className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">Export CSV</span>
+    </button>
+  )
+
+  const layoutSubtitle = canWriteReservations
+    ? 'Manage hotel reservations and bookings'
+    : 'Read-only inspection of hotel reservations and bookings'
+
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Reservation Management</h1>
-            <p className="text-muted-foreground">
-              Manage hotel reservations and bookings
-            </p>
-          </div>
-        </div>
+      <AdminLayout
+        title="Reservation Management"
+        subtitle={layoutSubtitle}
+        headerActions={headerActions}
+      >
         <div className="flex items-center justify-center py-12">
           <div className="text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
             <p className="text-muted-foreground">Loading reservations...</p>
           </div>
         </div>
-      </div>
+      </AdminLayout>
     )
   }
 
   return (
+    <AdminLayout
+      title="Reservation Management"
+      subtitle={layoutSubtitle}
+      headerActions={headerActions}
+    >
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Reservation Management</h1>
-          <p className="text-muted-foreground">
-            Manage hotel reservations and bookings
-          </p>
-        </div>
-      </div>
 
       {/* Filters */}
       <Card>
@@ -245,7 +300,7 @@ export function ReservationManagement() {
       {/* Reservations Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredReservations.map((reservation) => (
-          <Card key={reservation.id} className={COMPONENT_TEMPLATES.cardHover}>
+          <Card key={reservation.publicId ?? reservation.id} className={COMPONENT_TEMPLATES.cardHover}>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
@@ -253,7 +308,7 @@ export function ReservationManagement() {
                     <Calendar className="h-5 w-5 text-primary-foreground" />
                   </div>
                   <div>
-                    <CardTitle className="text-lg">Reservation #{reservation.id}</CardTitle>
+                    <CardTitle className="text-lg">Reservation #{formatReservationRef(reservation)}</CardTitle>
                     <p className="text-sm text-muted-foreground">{reservation.clientName}</p>
                   </div>
                 </div>
@@ -298,26 +353,30 @@ export function ReservationManagement() {
                   </div>
                 </div>
               </div>
-              <div className="flex gap-2 mt-4">
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="flex-1"
-                  onClick={() => handleEditReservation(reservation.publicId)}
-                >
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit
-                </Button>
-                <Button 
-                  variant="outline"
-                  size="sm" 
-                  className="flex-1"
-                  onClick={() => handleDeleteReservation(reservation.publicId)}
-                >
-                  <XCircle className="h-4 w-4 mr-2" />
-                  Cancel
-                </Button>
-              </div>
+              {canWriteReservations && (
+                <div className="flex gap-2 mt-4">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="flex-1"
+                    onClick={() => handleEditReservation(reservation.publicId)}
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                  {reservation.status !== 'CANCELLED' && (
+                    <Button 
+                      variant="outline"
+                      size="sm" 
+                      className="flex-1"
+                      onClick={() => handleDeleteReservation(reservation.publicId)}
+                    >
+                      <XCircle className="h-4 w-4 mr-2" />
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         ))}
@@ -340,11 +399,11 @@ export function ReservationManagement() {
       )}
 
       {/* Edit Reservation Form Modal */}
-      {showEditForm && selectedReservation && (
+      {canWriteReservations && showEditForm && selectedReservation && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md mx-4">
             <CardHeader>
-              <CardTitle>Edit Reservation #{selectedReservation.id}</CardTitle>
+              <CardTitle>Edit Reservation #{formatReservationRef(selectedReservation)}</CardTitle>
               <p className="text-sm text-muted-foreground">
                 Note: To change reservation status, use the Cancel button instead.
               </p>
@@ -412,5 +471,6 @@ export function ReservationManagement() {
         </div>
       )}
     </div>
+    </AdminLayout>
   )
 }

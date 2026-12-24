@@ -26,7 +26,7 @@ import {
 import { CommandPalette } from "@/components/ds/command-palette"
 import { StatusBadge } from "@/components/ds/status-badge"
 import { useLocale } from "@/lib/i18n"
-import { getRoleLabel, isReadOnlyAuditor, type UserRole } from "@/lib/rbac"
+import { getRoleBadgeClass, getRoleLabel, isReadOnlyAuditor, type UserRole } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
 
 export interface WorkspaceNavItem {
@@ -113,7 +113,7 @@ export function WorkspaceShell({
   activeHref,
   showPropertySwitcher = true,
   propertyLabel,
-  liveStatusLabel,
+  liveStatusLabel: _liveStatusLabel,
   showAuditorBanner,
   headerActions,
   children,
@@ -309,7 +309,12 @@ export function WorkspaceShell({
                   {userEmail && (
                     <p className="truncate text-[10px] text-muted-foreground">{userEmail}</p>
                   )}
-                  <span className="mt-1 inline-flex rounded-md border border-[#E08E45]/35 bg-[#E08E45]/12 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-[#A85917] dark:text-[#F0A45D]">
+                  <span
+                    className={cn(
+                      "mt-1 inline-flex whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em]",
+                      getRoleBadgeClass(userRole),
+                    )}
+                  >
                     {roleLabel}
                   </span>
                 </div>
@@ -409,14 +414,6 @@ export function WorkspaceShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Glowing Live Telemetry Pill */}
-            {liveStatusLabel && (
-              <div className="hidden items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-mono text-[11px] font-semibold tracking-wide text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300 xl:inline-flex">
-                <span className="ds-live-dot h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                {liveStatusLabel}
-              </div>
-            )}
-
             {/* Segmented EN | FR Switcher */}
             <button
               type="button"

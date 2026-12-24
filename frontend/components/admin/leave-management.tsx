@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { 
   ArrowLeft, 
+  Building2,
   RefreshCw, 
   CheckCircle, 
   XCircle, 
@@ -20,12 +21,22 @@ import {
   Filter,
   Search
 } from "lucide-react"
-import { adminLeaveApi, LeaveRequest } from "@/lib/api"
+import { adminEmployeesApi, adminLeaveApi, type Employee, type LeaveRequest } from "@/lib/api"
+import { getDepartmentBadgeClass } from "@/lib/rbac"
 import { toast } from "sonner"
 
-export default function AdminLeaveManagement() {
+interface AdminLeaveManagementProps {
+  embedded?: boolean
+  onStatusUpdated?: () => void
+}
+
+export default function AdminLeaveManagement({
+  embedded = false,
+  onStatusUpdated,
+}: AdminLeaveManagementProps = {}) {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([])
   const [allLeaveRequests, setAllLeaveRequests] = useState<LeaveRequest[]>([])
+  const [employeeByKey, setEmployeeByKey] = useState<Map<string, Employee>>(new Map())
   const [loading, setLoading] = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>("all")
   const [searchTerm, setSearchTerm] = useState("")
@@ -38,13 +49,20 @@ export default function AdminLeaveManagement() {
     try {
       setLoading(true)
       
-      // Load all leave requests for statistics
-      const allRequestsResponse = await adminLeaveApi.getAllLeaveRequests()
-      setAllLeaveRequests(allRequestsResponse.content)
-      
-      // Load pending requests for the main list
-      const pendingRequestsResponse = await adminLeaveApi.getPendingLeaveRequests()
-      setLeaveRequests(pendingRequestsResponse.content)
+      // Load all requests plus active staff roster so department & job title display cleanly
+      const [allRequestsResponse, roster] = await Promise.all([
+        adminLeaveApi.getAllLeaveRequests(),
+        adminEmployeesApi.getAllEmployees().catch(() => [] as Employee[]),
+      ])
+      const items = allRequestsResponse.content ?? []
+      const map = new Map<string, Employee>()
+      for (const emp of Array.isArray(roster) ? roster : []) {
+        if (emp.employeePublicId) map.set(emp.employeePublicId, emp)
+        if (emp.email) map.set(emp.email.toLowerCase(), emp)
+      }
+      setEmployeeByKey(map)
+      setAllLeaveRequests(items)
+      setLeaveRequests(items)
       
     } catch (error) {
       console.error("Error loading leave requests:", error)
@@ -54,21 +72,35 @@ export default function AdminLeaveManagement() {
     }
   }
 
+  const resolveEmployeeMeta = (request: LeaveRequest) => {
+    const emailCandidate = (request.employeeEmail || request.employee?.email || "").toLowerCase()
+    const matched =
+      (request.employeePublicId ? employeeByKey.get(request.employeePublicId) : undefined) ??
+      (emailCandidate ? employeeByKey.get(emailCandidate) : undefined)
+    const nestedName = `${request.employee?.firstName ?? ""} ${request.employee?.lastName ?? ""}`.trim()
+    const rosterName = matched ? `${matched.firstName ?? ""} ${matched.lastName ?? ""}`.trim() : ""
+    const fullName = request.employeeName?.trim() || rosterName || nestedName || "Unknown Employee"
+    const email = request.employeeEmail?.trim() || matched?.email || request.employee?.email || ""
+    const department = matched?.department ? matched.department.replace(/_/g, " ") : ""
+    const jobTitle = matched?.jobTitle || ""
+    return { fullName, email, department, jobTitle }
+  }
+
   const handleApproveLeaveRequest = async (requestPublicId: string) => {
     try {
       await adminLeaveApi.approveLeaveRequest(requestPublicId)
       toast.success("Leave request approved successfully")
-      loadData() // Refresh data
+      await loadData()
+      onStatusUpdated?.()
     } catch (error: any) {
       console.error("Error approving leave request:", error)
       if (error.status === 401 || error.status === 403) {
         toast.error("Session expired. Please log in again.")
-        // Redirect to login after a short delay
         setTimeout(() => {
           window.location.href = "/login"
         }, 2000)
       } else {
-        toast.error("Failed to approve leave request")
+        toast.error(error?.detail || error?.message || "Failed to approve leave request")
       }
     }
   }
@@ -77,17 +109,17 @@ export default function AdminLeaveManagement() {
     try {
       await adminLeaveApi.rejectLeaveRequest(requestPublicId)
       toast.success("Leave request rejected successfully")
-      loadData() // Refresh data
+      await loadData()
+      onStatusUpdated?.()
     } catch (error: any) {
       console.error("Error rejecting leave request:", error)
       if (error.status === 401 || error.status === 403) {
         toast.error("Session expired. Please log in again.")
-        // Redirect to login after a short delay
         setTimeout(() => {
           window.location.href = "/login"
         }, 2000)
       } else {
-        toast.error("Failed to reject leave request")
+        toast.error(error?.detail || error?.message || "Failed to reject leave request")
       }
     }
   }
@@ -95,11 +127,11 @@ export default function AdminLeaveManagement() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "PENDING":
-        return <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200"><Clock className="h-3 w-3 mr-1" />Pending</Badge>
+        return <Badge variant="outline" className="border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-300"><Clock className="h-3 w-3 mr-1" />Pending</Badge>
       case "APPROVED":
-        return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200"><CheckCircle className="h-3 w-3 mr-1" />Approved</Badge>
+        return <Badge variant="outline" className="border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"><CheckCircle className="h-3 w-3 mr-1" />Approved</Badge>
       case "REJECTED":
-        return <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200"><XCircle className="h-3 w-3 mr-1" />Rejected</Badge>
+        return <Badge variant="outline" className="border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300"><XCircle className="h-3 w-3 mr-1" />Rejected</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -107,33 +139,26 @@ export default function AdminLeaveManagement() {
 
   const filteredRequests = leaveRequests.filter(request => {
     const matchesStatus = filterStatus === "all" || request.status === filterStatus
-    const matchesSearch = searchTerm === "" || 
-      request.employee?.firstName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.employee?.lastName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.employee?.email?.toLowerCase().includes(searchTerm.toLowerCase())
+    if (searchTerm.trim() === "") return matchesStatus
+    const needle = searchTerm.trim().toLowerCase()
+    const meta = resolveEmployeeMeta(request)
+    const matchesSearch =
+      meta.fullName.toLowerCase().includes(needle) ||
+      meta.email.toLowerCase().includes(needle) ||
+      meta.department.toLowerCase().includes(needle) ||
+      meta.jobTitle.toLowerCase().includes(needle) ||
+      (request.reason ?? "").toLowerCase().includes(needle)
     return matchesStatus && matchesSearch
   })
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      {!embedded && (
         <div>
           <h1 className="text-3xl font-bold text-foreground">Leave Management</h1>
           <p className="text-muted-foreground">Manage employee leave requests and approvals</p>
         </div>
-        
-        <div className="flex gap-2">
-          <Button 
-            variant="outline" 
-            onClick={loadData}
-            className="flex items-center gap-2"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh Data
-          </Button>
-        </div>
-      </div>
+      )}
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -215,7 +240,7 @@ export default function AdminLeaveManagement() {
                 id="status-filter"
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-md focus:outline-none focus:ring-2 focus:ring-ring/30"
               >
                 <option value="all">All Status</option>
                 <option value="PENDING">Pending</option>
@@ -244,22 +269,36 @@ export default function AdminLeaveManagement() {
             </div>
           ) : (
             <div className="space-y-4">
-              {filteredRequests.map((request) => (
-                <Card key={request.id} className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-4 mb-2">
-                        <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-muted-foreground" />
-                          <span className="font-medium">
-                            {request.employee?.firstName} {request.employee?.lastName}
-                          </span>
-                          <span className="text-muted-foreground">({request.employee?.email})</span>
+              {filteredRequests.map((request) => {
+                const meta = resolveEmployeeMeta(request)
+                return (
+                <Card key={request.publicId ?? request.id} className="p-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5 mb-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <User className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="font-semibold text-foreground">{meta.fullName}</span>
+                          {meta.email && (
+                            <span className="text-xs text-muted-foreground">({meta.email})</span>
+                          )}
                         </div>
+                        {meta.department && (
+                          <Badge
+                            variant="outline"
+                            className={`${getDepartmentBadgeClass(meta.department)} inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wide`}
+                          >
+                            <Building2 className="h-3 w-3" />
+                            {meta.department}
+                          </Badge>
+                        )}
                         {getStatusBadge(request.status)}
                       </div>
+                      {meta.jobTitle && (
+                        <p className="mb-2 text-xs text-muted-foreground">{meta.jobTitle}</p>
+                      )}
                       
-                      <div className="flex items-center gap-6 text-sm text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-6 text-sm text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <Calendar className="h-4 w-4" />
                           <span>From: {new Date(request.fromDate || request.startDate).toLocaleDateString()}</span>
@@ -286,7 +325,7 @@ export default function AdminLeaveManagement() {
                     </div>
                     
                     {request.status === "PENDING" && (
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 shrink-0">
                         <Button
                           size="sm"
                           onClick={() => handleApproveLeaveRequest(request.publicId)}
@@ -307,7 +346,8 @@ export default function AdminLeaveManagement() {
                     )}
                   </div>
                 </Card>
-              ))}
+                )
+              })}
             </div>
           )}
         </CardContent>

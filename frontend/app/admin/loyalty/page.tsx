@@ -1,6 +1,9 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { AdminLayout } from "@/components/admin/admin-layout"
+import { BentoKpiCard, DsChartTooltip, getSemanticChartColor } from "@/components/ds"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -22,6 +25,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { loyaltyApi } from "@/lib/api"
+import { downloadCsvFile } from "@/lib/csv-export"
 import type { LoyaltyAccount, LoyaltyTransaction } from "@/lib/api"
 import { toast } from "sonner"
 import { ProtectedRoute } from "@/components/protected-route"
@@ -124,81 +128,131 @@ function AdminLoyaltyContent() {
 
   const totalPointsRedeemed = transactions
     .filter(t => t.type === "REDEEM")
-    .reduce((sum, t) => sum + t.points, 0)
+    .reduce((sum, t) => sum + Math.abs(t.points), 0)
+
+  const totalPointsClawback = transactions
+    .filter(t => t.type === "CLAWBACK")
+    .reduce((sum, t) => sum + Math.abs(t.points), 0)
 
   const activeAccounts = accounts.filter(account => account.balance > 0).length
 
-  if (loading) {
-    return (
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        <div className="text-center py-8">Loading loyalty data...</div>
-      </div>
-    )
+  const pointsFlowData = useMemo(
+    () => [
+      { name: "Earned", points: totalPointsEarned, color: getSemanticChartColor("EARNED", 1) },
+      { name: "Redeemed", points: totalPointsRedeemed, color: getSemanticChartColor("REDEEMED", 0) },
+      { name: "Clawback", points: totalPointsClawback, color: getSemanticChartColor("CLAWBACK", 5) },
+    ],
+    [totalPointsClawback, totalPointsEarned, totalPointsRedeemed],
+  )
+
+  const handleExportLoyaltyCsv = () => {
+    if (filteredAccounts.length === 0 && filteredTransactions.length === 0) {
+      toast.info("No loyalty records to export")
+      return
+    }
+    const headers = ["Section", "Account/User", "Email", "Type/Status", "Points", "Date"]
+    const rows: Array<Array<string | number>> = [
+      ...filteredAccounts.map((a) => [
+        "ACCOUNT",
+        a.userName,
+        a.userEmail,
+        "ACTIVE_BALANCE",
+        a.balance,
+        (a.updatedAt ?? a.createdAt ?? "").slice(0, 10),
+      ]),
+      ...filteredTransactions.map((t) => [
+        "TRANSACTION",
+        t.userName,
+        t.userEmail,
+        t.type,
+        t.points,
+        (t.createdAt ?? "").slice(0, 10),
+      ]),
+    ]
+    downloadCsvFile("mybooking-loyalty-ledger.csv", headers, rows)
+    toast.success(`Exported ${rows.length} loyalty rows to CSV`)
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-7xl">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-4">
-          <Link href="/admin">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Admin
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Loyalty Management</h1>
-            <p className="text-muted-foreground mt-2">Manage client loyalty points and transactions</p>
-          </div>
+    <AdminLayout
+      title="Loyalty Management"
+      subtitle="Client points liability, transaction flows, and clawback reconciliation"
+      headerActions={
+        <button
+          type="button"
+          onClick={handleExportLoyaltyCsv}
+          className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Export CSV</span>
+        </button>
+      }
+    >
+      <div className="space-y-6">
+        {/* Overview KPIs */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <BentoKpiCard
+            label="TOTAL ACCOUNTS"
+            value={accounts.length}
+            accent="default"
+            loading={loading}
+            icon={<Users className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="POINTS EARNED"
+            value={totalPointsEarned.toLocaleString()}
+            accent="emerald"
+            loading={loading}
+            icon={<TrendingUp className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="POINTS REDEEMED"
+            value={totalPointsRedeemed.toLocaleString()}
+            accent="copper"
+            loading={loading}
+            icon={<Award className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="ACTIVE ACCOUNTS"
+            value={activeAccounts}
+            subtitle={totalPointsClawback > 0 ? `${totalPointsClawback.toLocaleString()} pts clawed back` : "0 clawbacks"}
+            accent="default"
+            loading={loading}
+            icon={<Star className="h-4 w-4" />}
+          />
         </div>
-        <Button variant="outline">
-          <Download className="h-4 w-4 mr-2" />
-          Export Data
-        </Button>
-      </div>
 
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-2">
-              <Users className="h-6 w-6 text-primary" />
+        {/* Live Points Flow Chart */}
+        {!loading && transactions.length > 0 && (
+          <div className="ds-3d-card rounded-[20px] p-5">
+            <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+              LOYALTY POINTS FLOW (EARN · REDEEM · CLAWBACK)
+            </h2>
+            <div className="h-[190px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={pointsFlowData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                  <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                  <Tooltip
+                    cursor={false}
+                    content={<DsChartTooltip valueFormatter={(v) => `${v.toLocaleString("en-US")} pts`} hideZero />}
+                  />
+                  <Bar
+                    dataKey="points"
+                    maxBarSize={40}
+                    radius={[8, 8, 0, 0]}
+                    activeBar={{ fillOpacity: 1, stroke: "#FFF7ED", strokeWidth: 1 }}
+                  >
+                    {pointsFlowData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-            <CardTitle className="text-2xl">{accounts.length}</CardTitle>
-            <CardDescription>Total Accounts</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-2">
-              <TrendingUp className="h-6 w-6 text-green-600" />
-            </div>
-            <CardTitle className="text-2xl">{totalPointsEarned.toLocaleString()}</CardTitle>
-            <CardDescription>Points Earned</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-2">
-              <Award className="h-6 w-6 text-red-600" />
-            </div>
-            <CardTitle className="text-2xl">{totalPointsRedeemed.toLocaleString()}</CardTitle>
-            <CardDescription>Points Redeemed</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-2">
-              <Star className="h-6 w-6 text-blue-600" />
-            </div>
-            <CardTitle className="text-2xl">{activeAccounts}</CardTitle>
-            <CardDescription>Active Accounts</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
+          </div>
+        )}
 
       <Tabs defaultValue="accounts" className="space-y-6">
         <TabsList>
@@ -352,6 +406,7 @@ function AdminLoyaltyContent() {
           </Card>
         </TabsContent>
       </Tabs>
-    </div>
+      </div>
+    </AdminLayout>
   )
 }

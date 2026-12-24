@@ -1,6 +1,14 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { AdminLayout } from "@/components/admin/admin-layout"
+import {
+  BentoKpiCard,
+  DsChartTooltip,
+  DsDonutLegend,
+  getSemanticChartColor,
+} from "@/components/ds"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -133,73 +141,129 @@ function AdminFeedbackContent() {
   const pendingReplies = feedbacks.filter(f => !f.replies || f.replies.length === 0).length
   const repliedCount = feedbacks.filter(f => f.replies && f.replies.length > 0).length
 
-  if (loading) {
-    return (
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        <div className="text-center py-8">Loading feedbacks...</div>
-      </div>
-    )
-  }
+  const ratingDist = useMemo(
+    () =>
+      [5, 4, 3, 2, 1].map((stars) => ({
+        name: `${stars}★`,
+        count: feedbacks.filter((f) => Math.round(f.rating) === stars).length,
+      })),
+    [feedbacks],
+  )
+
+  const replyCoverage = useMemo(
+    () => [
+      { name: "Replied", value: repliedCount, color: "#34D399" },
+      { name: "Pending", value: pendingReplies, color: "#E08E45" },
+    ],
+    [pendingReplies, repliedCount],
+  )
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-7xl">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-4">
-          <Link href="/admin">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Admin
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Feedback Management</h1>
-            <p className="text-muted-foreground mt-2">Manage client feedback and respond to reviews</p>
-          </div>
+    <AdminLayout
+      title="Feedback Management"
+      subtitle="Guest satisfaction distribution, review triage, and direct management responses"
+    >
+      <div className="space-y-6">
+        {/* Overview KPIs */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <BentoKpiCard
+            label="TOTAL FEEDBACKS"
+            value={totalFeedbacks}
+            accent="default"
+            loading={loading}
+            icon={<MessageSquare className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="AVERAGE RATING"
+            value={`${averageRating} / 5`}
+            accent="copper"
+            loading={loading}
+            icon={<Star className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="PENDING REPLIES"
+            value={pendingReplies}
+            accent={pendingReplies > 0 ? "amber" : "emerald"}
+            loading={loading}
+            icon={<Clock className="h-4 w-4" />}
+          />
+          <BentoKpiCard
+            label="REPLIED"
+            value={repliedCount}
+            accent="emerald"
+            loading={loading}
+            icon={<CheckCircle className="h-4 w-4" />}
+          />
         </div>
-      </div>
 
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-2">
-              <MessageSquare className="h-6 w-6 text-primary" />
+        {/* Live Rating Distribution & Response Coverage Charts */}
+        {!loading && feedbacks.length > 0 && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className="ds-3d-card rounded-[20px] p-5 lg:col-span-7">
+              <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+                STAR RATING DISTRIBUTION (1★ – 5★)
+              </h2>
+              <div className="h-[190px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={ratingDist} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <Tooltip
+                      cursor={false}
+                      content={<DsChartTooltip valueFormatter={(v) => `${v} ${v === 1 ? "review" : "reviews"}`} hideZero />}
+                    />
+                    <Bar
+                      dataKey="count"
+                      maxBarSize={38}
+                      radius={[8, 8, 0, 0]}
+                      activeBar={{ fillOpacity: 1, stroke: "#FFF7ED", strokeWidth: 1 }}
+                    >
+                      {ratingDist.map((entry, idx) => (
+                        <Cell key={entry.name} fill={getSemanticChartColor(entry.name, idx)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
-            <CardTitle className="text-2xl">{totalFeedbacks}</CardTitle>
-            <CardDescription>Total Feedbacks</CardDescription>
-          </CardHeader>
-        </Card>
 
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center mb-2">
-              <Star className="h-6 w-6 text-yellow-600" />
+            <div className="ds-3d-card rounded-[20px] p-5 lg:col-span-5">
+              <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+                RESPONSE COVERAGE
+              </h2>
+              <div className="h-[165px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={replyCoverage}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={46}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {replyCoverage.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={
+                        <DsChartTooltip
+                          valueFormatter={(v) => `${v} ${v === 1 ? "review" : "reviews"}`}
+                        />
+                      }
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <DsDonutLegend items={replyCoverage} />
             </div>
-            <CardTitle className="text-2xl">{averageRating}</CardTitle>
-            <CardDescription>Average Rating</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-2">
-              <Clock className="h-6 w-6 text-blue-600" />
-            </div>
-            <CardTitle className="text-2xl">{pendingReplies}</CardTitle>
-            <CardDescription>Pending Replies</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-2">
-              <CheckCircle className="h-6 w-6 text-green-600" />
-            </div>
-            <CardTitle className="text-2xl">{repliedCount}</CardTitle>
-            <CardDescription>Replied</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
+          </div>
+        )}
 
       {/* Search and Filters */}
       <div className="flex gap-4 mb-6">
@@ -273,42 +337,69 @@ function AdminFeedbackContent() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <Badge className={getRatingBadge(feedback.rating)}>
-                        {feedback.rating} Stars
-                      </Badge>
+                      <div
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E08E45]/30 bg-[#E08E45]/10 px-2.5 py-1"
+                        aria-label={`${feedback.rating} out of 5 stars`}
+                      >
+                        <span className="inline-flex items-center gap-0.5">
+                          {[0, 1, 2, 3, 4].map((idx) => (
+                            <Star
+                              key={idx}
+                              className={
+                                idx < Math.round(feedback.rating)
+                                  ? "h-3.5 w-3.5 fill-[#E08E45] text-[#E08E45]"
+                                  : "h-3.5 w-3.5 text-muted-foreground/40"
+                              }
+                            />
+                          ))}
+                        </span>
+                        <span className="ml-1 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                          {Number(feedback.rating).toFixed(1)}
+                        </span>
+                      </div>
                       {getStatusBadge(feedback)}
                     </div>
                   </div>
 
                   <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Hotel className="h-4 w-4" />
-                      <span>Room {feedback.reservation?.roomNumber}</span>
-                      <Calendar className="h-4 w-4 ml-4" />
-                      <span>{format(new Date(feedback.createdAt), "MMM dd, yyyy")}</span>
+                    <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                      {(feedback.reservation?.roomNumber || feedback.reservationNumber) && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Hotel className="h-4 w-4" />
+                          <span>
+                            {feedback.reservation?.roomNumber
+                              ? `Room ${feedback.reservation.roomNumber}`
+                              : `Ref ${feedback.reservationNumber}`}
+                          </span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="h-4 w-4" />
+                        <span>{format(new Date(feedback.createdAt), "MMM dd, yyyy")}</span>
+                      </span>
                     </div>
 
                     {feedback.comment && (
-                      <div className="bg-gray-50 p-4 rounded-lg">
-                        <p className="text-sm">{feedback.comment}</p>
+                      <div className="rounded-xl border border-border/70 bg-muted/40 p-4 text-foreground">
+                        <p className="text-sm leading-relaxed text-foreground">{feedback.comment}</p>
                       </div>
                     )}
 
                     {feedback.replies && feedback.replies.length > 0 && (
                       <div className="space-y-2">
                         {feedback.replies.map((reply, index) => (
-                          <div key={reply.id} className="bg-blue-50 p-4 rounded-lg">
+                          <div key={reply.id} className="rounded-xl border border-[#E08E45]/30 bg-[#E08E45]/10 p-4 text-foreground">
                             <div className="flex items-center gap-2 mb-2">
-                              <Reply className="h-4 w-4 text-blue-600" />
-                              <span className="text-sm font-medium text-blue-800">
+                              <Reply className="h-4 w-4 text-[#E08E45]" />
+                              <span className="text-sm font-medium text-foreground">
                                 Admin Reply {(feedback.replies?.length ?? 0) > 1 ? `#${index + 1}` : ''}:
                               </span>
-                              <span className="text-xs text-blue-600">
+                              <span className="text-xs text-muted-foreground">
                                 by {reply.adminUserName}
                               </span>
                             </div>
-                            <p className="text-sm text-blue-700">{reply.message}</p>
-                            <p className="text-xs text-blue-600 mt-1">
+                            <p className="text-sm text-foreground">{reply.message}</p>
+                            <p className="text-xs text-muted-foreground mt-1">
                               {format(new Date(reply.createdAt), "MMM dd, yyyy 'at' HH:mm")}
                             </p>
                           </div>
@@ -379,6 +470,7 @@ function AdminFeedbackContent() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </AdminLayout>
   )
 }

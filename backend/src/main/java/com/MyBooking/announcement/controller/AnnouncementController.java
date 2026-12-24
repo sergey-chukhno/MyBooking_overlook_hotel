@@ -33,7 +33,7 @@ public class AnnouncementController {
     private AnnouncementService announcementService;
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
     public ResponseEntity<AnnouncementResponseDto> createAnnouncement(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody AnnouncementCreateRequestDto request) {
@@ -58,7 +58,7 @@ public class AnnouncementController {
     }
 
     @PutMapping("/{announcementPublicId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
     public ResponseEntity<AnnouncementResponseDto> updateAnnouncement(
             @PathVariable UUID announcementPublicId,
             @Valid @RequestBody AnnouncementUpdateRequestDto request) {
@@ -66,7 +66,7 @@ public class AnnouncementController {
     }
 
     @PatchMapping("/{announcementPublicId}/archive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
     public ResponseEntity<AnnouncementResponseDto> archiveAnnouncement(@PathVariable UUID announcementPublicId) {
         return ResponseEntity.ok(announcementService.archiveAnnouncementByPublicIdAsDto(announcementPublicId));
     }

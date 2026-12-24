@@ -50,7 +50,7 @@ export function AdminLayout({
   headerActions,
 }: AdminLayoutProps) {
   const pathname = usePathname()
-  const { user, properties, logout } = useAuth()
+  const { user, logout } = useAuth()
   const { locale, t } = useLocale()
 
   const role = user?.role
@@ -203,13 +203,6 @@ export function AdminLayout({
       ? `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim()
       : getRoleLabel(role)
 
-  const liveStatusLabel =
-    properties.length > 0
-      ? locale === "fr"
-        ? `EN DIRECT · ${properties.length} ${properties.length === 1 ? "HÔTEL" : "HÔTELS"}`
-        : `LIVE · ${properties.length} ${properties.length === 1 ? "PROPERTY" : "PROPERTIES"}`
-      : undefined
-
   return (
     <WorkspaceShell
       title={title ?? ""}
@@ -220,7 +213,6 @@ export function AdminLayout({
       userEmail={user?.email}
       userRole={role}
       showPropertySwitcher
-      liveStatusLabel={liveStatusLabel}
       showAuditorBanner={auditorMode}
       onLogout={() => void logout()}
       headerActions={headerActions}

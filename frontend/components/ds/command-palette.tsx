@@ -40,6 +40,7 @@ import {
   canAccessEmployeeConsole,
   canManageSettings,
   canViewAnalytics,
+  canManageEmployees,
   canViewEmployees,
   canViewEvents,
   canViewFeedback,
@@ -207,6 +208,29 @@ export function getCommandDestinationsForRole(
       keywords: ["employees", "staff", "shifts", "roster"],
       iconName: "employees",
     })
+  }
+
+  if (canManageEmployees(role)) {
+    destinations.push(
+      {
+        id: "admin-leave",
+        href: "/admin/leave",
+        labelKey: "nav.leave",
+        fallbackLabel: "Leave Approvals",
+        group: "workspace",
+        keywords: ["leave", "absence", "approvals", "vacation", "hr"],
+        iconName: "leave",
+      },
+      {
+        id: "admin-announcements",
+        href: "/admin/announcements",
+        labelKey: "nav.announcements",
+        fallbackLabel: "Staff Announcements",
+        group: "workspace",
+        keywords: ["announcements", "briefings", "housekeeping", "broadcast"],
+        iconName: "announcements",
+      },
+    )
   }
 
   if (canViewFeedback(role)) {

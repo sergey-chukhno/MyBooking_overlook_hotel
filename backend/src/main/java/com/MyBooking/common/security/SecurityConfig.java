@@ -21,7 +21,9 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -43,6 +45,8 @@ import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * IDP-T06 (ADR-0016, ADR-0003, SEC-STD-001 §2.2/§2.5/§4.2):
@@ -85,6 +89,7 @@ public class SecurityConfig {
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .addFilterBefore(identityAccessDeniedFilter(accessDeniedHandler), BearerTokenAuthenticationFilter.class)
+            .addFilterAfter(auditorReadOnlyFilter(accessDeniedHandler), BearerTokenAuthenticationFilter.class)
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
                 .authenticationEntryPoint(entryPoint)
@@ -119,6 +124,49 @@ public class SecurityConfig {
                 }
             }
         };
+    }
+
+    /**
+     * Defense-in-depth read-only boundary for {@code AUDITOR} principals: unconditionally
+     * rejects {@code POST}, {@code PUT}, {@code PATCH}, and {@code DELETE} across all
+     * {@code /api/**} routes with RFC 9457 {@code 403 Forbidden}, independent of per-controller
+     * {@code @PreAuthorize} annotations.
+     */
+    private OncePerRequestFilter auditorReadOnlyFilter(AccessDeniedHandler accessDeniedHandler) {
+        Set<String> mutatingMethods = Set.of("POST", "PUT", "PATCH", "DELETE");
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request,
+                    HttpServletResponse response,
+                    FilterChain filterChain
+            ) throws ServletException, IOException {
+                String method = request.getMethod() != null ? request.getMethod().toUpperCase(Locale.ROOT) : "";
+                String uri = request.getRequestURI() != null ? request.getRequestURI() : "";
+                if (uri.startsWith("/api/") && mutatingMethods.contains(method)) {
+                    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                    if (auth != null && auth.isAuthenticated() && isAuditorAuthentication(auth)) {
+                        accessDeniedHandler.handle(
+                                request,
+                                response,
+                                new AccessDeniedException("AUDITOR role is strictly read-only")
+                        );
+                        return;
+                    }
+                }
+                filterChain.doFilter(request, response);
+            }
+        };
+    }
+
+    private boolean isAuditorAuthentication(Authentication auth) {
+        if (auth.getPrincipal() instanceof UserPrincipal principal
+                && principal.getDomainRole() != null
+                && principal.getDomainRole().isReadOnlyAuditor()) {
+            return true;
+        }
+        return auth.getAuthorities() != null
+                && auth.getAuthorities().stream().anyMatch(a -> "ROLE_AUDITOR".equals(a.getAuthority()));
     }
 
     @Bean

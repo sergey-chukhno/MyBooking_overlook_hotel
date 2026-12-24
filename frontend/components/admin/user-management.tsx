@@ -1,12 +1,17 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { toast } from 'sonner'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AdminLayout } from '@/components/admin/admin-layout'
+import { useAuth } from '@/components/auth-provider'
+import { BentoKpiCard, DS_CHART_PALETTE, DsChartTooltip } from '@/components/ds'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { 
   Users, 
+  Download,
   Search, 
   Filter, 
   Plus,
@@ -18,9 +23,19 @@ import {
 } from 'lucide-react'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, User as UserType, authApi } from '@/lib/api'
-import { CANONICAL_ASSIGNABLE_ROLES, getRoleLabel, normalizeRoleForDisplay, type CanonicalRole } from '@/lib/rbac'
+import { downloadCsvFile } from '@/lib/csv-export'
+import {
+  CANONICAL_ASSIGNABLE_ROLES,
+  canManageUsers,
+  getRoleBadgeClass,
+  getRoleLabel,
+  normalizeRoleForDisplay,
+  type CanonicalRole,
+} from '@/lib/rbac'
 
 export function UserManagement() {
+  const { user: currentUser } = useAuth()
+  const canWriteUsers = canManageUsers(currentUser?.role)
   const [users, setUsers] = useState<UserType[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -253,47 +268,143 @@ export function UserManagement() {
     }))
   }
 
+  const roleChartData = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const u of users) {
+      const label = getRoleLabel(u.role)
+      counts.set(label, (counts.get(label) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([role, count]) => ({ role, count }))
+      .sort((a, b) => b.count - a.count)
+  }, [users])
+
+  const privilegedCount = useMemo(
+    () =>
+      users.filter((u) => {
+        const r = normalizeRoleForDisplay(u.role)
+        return r === 'SUPER_ADMIN' || r === 'PROPERTY_MANAGER' || r === 'AUDITOR'
+      }).length,
+    [users],
+  )
+  const clientCount = useMemo(
+    () => users.filter((u) => normalizeRoleForDisplay(u.role) === 'CLIENT').length,
+    [users],
+  )
+  const staffCount = users.length - privilegedCount - clientCount
+
+  const handleExportUsersCsv = () => {
+    if (filteredUsers.length === 0) {
+      toast.info('No users available to export')
+      return
+    }
+    const headers = ['Reference', 'First Name', 'Last Name', 'Email', 'Role', 'Phone', 'Member Since']
+    const rows = filteredUsers.map((u) => [
+      String(u.publicId ?? u.id ?? '').replace(/-/g, '').slice(0, 8).toUpperCase(),
+      u.firstName,
+      u.lastName,
+      u.email,
+      getRoleLabel(u.role),
+      u.phone ?? '',
+      u.createdAt ? u.createdAt.slice(0, 10) : '',
+    ])
+    downloadCsvFile('mybooking-access-roles.csv', headers, rows)
+    toast.success(`Exported ${filteredUsers.length} users to CSV`)
+  }
+
+  const headerActions = (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={handleExportUsersCsv}
+        className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+      >
+        <Download className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Export CSV</span>
+      </button>
+      {canWriteUsers && (
+        <button
+          type="button"
+          onClick={() => setShowCreateForm(true)}
+          className="ds-3d-card inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-foreground"
+        >
+          <Plus className="h-3.5 w-3.5 text-[#E08E45]" />
+          <span className="hidden sm:inline">Add User</span>
+        </button>
+      )}
+    </div>
+  )
+
+  const layoutSubtitle = canWriteUsers
+    ? 'Manage canonical RBAC identities, role distribution, and permissions'
+    : 'Read-only inspection of canonical RBAC identities and role distribution'
+
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="h-8 bg-muted rounded w-1/4 animate-pulse"></div>
-          <div className="h-10 bg-muted rounded w-32 animate-pulse"></div>
+      <AdminLayout title="User Management" subtitle={layoutSubtitle} headerActions={headerActions}>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[...Array(6)].map((_, i) => (
+              <Card key={i} className="animate-pulse">
+                <CardHeader>
+                  <div className="h-4 bg-muted rounded w-3/4"></div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <div className="h-3 bg-muted rounded w-full"></div>
+                    <div className="h-3 bg-muted rounded w-2/3"></div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[...Array(6)].map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardHeader>
-                <div className="h-4 bg-muted rounded w-3/4"></div>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  <div className="h-3 bg-muted rounded w-full"></div>
-                  <div className="h-3 bg-muted rounded w-2/3"></div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
+      </AdminLayout>
     )
   }
 
   return (
+    <AdminLayout title="User Management" subtitle={layoutSubtitle} headerActions={headerActions}>
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage user accounts and permissions
-          </p>
-        </div>
-        <Button onClick={() => setShowCreateForm(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add User
-        </Button>
+
+      {/* Live Identity KPIs & Role Distribution Chart */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <BentoKpiCard label="TOTAL IDENTITIES" value={users.length} accent="default" icon={<Users className="h-4 w-4" />} />
+        <BentoKpiCard label="PRIVILEGED ROLES" value={privilegedCount} accent="copper" icon={<Shield className="h-4 w-4" />} />
+        <BentoKpiCard label="OPERATIONAL STAFF" value={staffCount} accent="emerald" icon={<UserCheck className="h-4 w-4" />} />
+        <BentoKpiCard label="GUEST CLIENTS" value={clientCount} accent="default" icon={<User className="h-4 w-4" />} />
       </div>
+
+      {roleChartData.length > 0 && (
+        <div className="ds-3d-card rounded-[20px] p-5">
+          <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+            CANONICAL RBAC ROLE DISTRIBUTION
+          </h2>
+          <div className="h-[190px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={roleChartData} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                <XAxis dataKey="role" tickLine={false} axisLine={false} tick={{ fill: 'currentColor', fontSize: 11, fontFamily: 'var(--font-mono)' }} className="text-muted-foreground" />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: 'currentColor', fontSize: 11, fontFamily: 'var(--font-mono)' }} className="text-muted-foreground" />
+                <Tooltip
+                  cursor={false}
+                  content={<DsChartTooltip valueFormatter={(v) => `${v} ${v === 1 ? 'user' : 'users'}`} hideZero />}
+                />
+                <Bar
+                  dataKey="count"
+                  maxBarSize={38}
+                  radius={[8, 8, 0, 0]}
+                  activeBar={{ fillOpacity: 1, stroke: '#FFF7ED', strokeWidth: 1 }}
+                >
+                  {roleChartData.map((entry, idx) => (
+                    <Cell key={entry.role} fill={DS_CHART_PALETTE[idx % DS_CHART_PALETTE.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -333,21 +444,27 @@ export function UserManagement() {
         {filteredUsers.map((user) => (
           <Card key={user.publicId ?? user.id} className={COMPONENT_TEMPLATES.cardHover}>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="h-10 w-10 rounded-full bg-primary flex items-center justify-center">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     {getRoleIcon(user.role)}
                   </div>
-                  <div>
-                    <CardTitle className="text-lg">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="truncate text-base">
                       {user.firstName} {user.lastName}
                     </CardTitle>
-                    <p className="text-sm text-muted-foreground">{user.email}</p>
+                    <p className="truncate text-xs text-muted-foreground" title={user.email}>
+                      {user.email}
+                    </p>
                   </div>
                 </div>
-                <Badge variant={getRoleBadgeVariant(user.role)}>
-                  {user.role}
-                </Badge>
+                <span
+                  className={`inline-flex shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] ${getRoleBadgeClass(
+                    user.role,
+                  )}`}
+                >
+                  {getRoleLabel(user.role)}
+                </span>
               </div>
             </CardHeader>
             <CardContent>
@@ -367,26 +484,28 @@ export function UserManagement() {
                   </span>
                 </div>
               </div>
-              <div className="flex gap-2 mt-4">
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="flex-1"
-                  onClick={() => handleEditUser(user.publicId)}
-                >
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit
-                </Button>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="flex-1"
-                  onClick={() => handleDeleteUser(user.publicId)}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </Button>
-              </div>
+              {canWriteUsers && (
+                <div className="flex gap-2 mt-4">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="flex-1"
+                    onClick={() => handleEditUser(user.publicId)}
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="flex-1"
+                    onClick={() => handleDeleteUser(user.publicId)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         ))}
@@ -409,7 +528,7 @@ export function UserManagement() {
       )}
 
       {/* Create User Form Modal */}
-      {showCreateForm && (
+      {canWriteUsers && showCreateForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md mx-4">
             <CardHeader>
@@ -528,7 +647,7 @@ export function UserManagement() {
       )}
 
       {/* Edit User Form Modal */}
-      {showEditForm && selectedUser && (
+      {canWriteUsers && showEditForm && selectedUser && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md mx-4">
             <CardHeader>
@@ -638,5 +757,6 @@ export function UserManagement() {
         </div>
       )}
     </div>
+    </AdminLayout>
   )
 }
