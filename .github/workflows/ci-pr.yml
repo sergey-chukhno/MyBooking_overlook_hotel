@@ -194,17 +194,27 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Bootstrap Maven Wrapper (with retry)
+      - name: Bootstrap Maven Wrapper (with mirror fallback)
         run: |
           set -euo pipefail
-          for attempt in 1 2 3 4 5; do
-            if MVNW_VERBOSE=true ./mvnw -B --version; then
-              break
-            fi
-            echo "Maven Wrapper download attempt ${attempt} failed; retrying in $((attempt * 3))s..."
-            sleep $((attempt * 3))
+          for repo in "" "https://maven-central.storage-download.googleapis.com/maven2" "https://repo1.maven.org/maven2"; do
+            for attempt in 1 2 3; do
+              if [ -z "$repo" ]; then
+                if MVNW_VERBOSE=true ./mvnw -B --version; then
+                  exit 0
+                fi
+              else
+                if MVNW_REPOURL="$repo" MVNW_VERBOSE=true ./mvnw -B --version; then
+                  echo "MVNW_REPOURL=${repo}" >> "$GITHUB_ENV"
+                  exit 0
+                fi
+              fi
+              echo "Maven Wrapper download attempt ${attempt} (mirror=${repo:-default}) failed; retrying in $((attempt * 2))s..."
+              sleep $((attempt * 2))
+            done
           done
-          ./mvnw -B --version
+          echo "ERROR: All Maven Wrapper download mirrors failed." >&2
+          exit 1
 
       - name: Run Maven Surefire unit and slice tests (*Test)
         run: ./mvnw -B test
@@ -235,17 +245,27 @@ jobs:
           docker info > /dev/null
           docker --version
 
-      - name: Bootstrap Maven Wrapper (with retry)
+      - name: Bootstrap Maven Wrapper (with mirror fallback)
         run: |
           set -euo pipefail
-          for attempt in 1 2 3 4 5; do
-            if MVNW_VERBOSE=true ./mvnw -B --version; then
-              break
-            fi
-            echo "Maven Wrapper download attempt ${attempt} failed; retrying in $((attempt * 3))s..."
-            sleep $((attempt * 3))
+          for repo in "" "https://maven-central.storage-download.googleapis.com/maven2" "https://repo1.maven.org/maven2"; do
+            for attempt in 1 2 3; do
+              if [ -z "$repo" ]; then
+                if MVNW_VERBOSE=true ./mvnw -B --version; then
+                  exit 0
+                fi
+              else
+                if MVNW_REPOURL="$repo" MVNW_VERBOSE=true ./mvnw -B --version; then
+                  echo "MVNW_REPOURL=${repo}" >> "$GITHUB_ENV"
+                  exit 0
+                fi
+              fi
+              echo "Maven Wrapper download attempt ${attempt} (mirror=${repo:-default}) failed; retrying in $((attempt * 2))s..."
+              sleep $((attempt * 2))
+            done
           done
-          ./mvnw -B --version
+          echo "ERROR: All Maven Wrapper download mirrors failed." >&2
+          exit 1
 
       - name: Compile backend test classes
         run: ./mvnw -B -pl backend test-compile
