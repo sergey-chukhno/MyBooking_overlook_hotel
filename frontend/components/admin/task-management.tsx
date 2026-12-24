@@ -246,30 +246,18 @@ export default function AdminTaskManagement() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => window.location.href = '/admin'}
-            className="flex items-center gap-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </Button>
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">Task Management</h2>
-            <p className="text-gray-600 mt-1">Assign and monitor employee tasks</p>
-          </div>
+        <div>
+          <h2 className="font-display text-xl font-bold text-foreground">Task Management</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Assign and monitor employee tasks</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={fetchTasks} disabled={isLoading}>
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
-          <Button onClick={() => setShowCreateDialog(true)} className="flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            Assign Task
-          </Button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateDialog(true)}
+          className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Assign Task
+        </button>
       </div>
 
       {/* Statistics Cards */}
@@ -278,8 +266,8 @@ export default function AdminTaskManagement() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Total Tasks</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+                <p className="text-sm font-medium text-muted-foreground">Total Tasks</p>
+                <p className="text-2xl font-bold text-foreground">{stats.total}</p>
               </div>
               <BarChart3 className="h-8 w-8 text-blue-600" />
             </div>

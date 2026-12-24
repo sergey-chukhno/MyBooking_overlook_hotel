@@ -219,13 +219,30 @@ class GranularRbacMatrixTest {
         mockMvc.perform(get("/api/admin/reservations").with(authentication(auth))).andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/events").with(authentication(auth))).andExpect(status().isOk());
         mockMvc.perform(get("/api/auth/users").with(authentication(auth))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/loyalty/accounts").with(authentication(auth))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/loyalty/transactions").with(authentication(auth))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/loyalty/statistics").with(authentication(auth))).andExpect(status().isOk());
 
-        // Strict fail-closed 403 on EVERY mutation
+        // Strict fail-closed 403 on EVERY mutation (POST / PUT / PATCH / DELETE)
         mockMvc.perform(post("/api/properties").with(authentication(auth))
                 .contentType(MediaType.APPLICATION_JSON).content(SAMPLE_PROPERTY_JSON))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/rooms").with(authentication(auth))
                 .contentType(MediaType.APPLICATION_JSON).content(SAMPLE_ROOM_JSON))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/loyalty/earn-points").with(authentication(auth))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/loyalty/redeem-points").with(authentication(auth))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/admin/reservations/" + UUID.randomUUID()).with(authentication(auth))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/rooms/employee/" + UUID.randomUUID() + "/status").with(authentication(auth))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/admin/loyalty/accounts/" + UUID.randomUUID()).with(authentication(auth)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/rooms/" + UUID.randomUUID()).with(authentication(auth)))
                 .andExpect(status().isForbidden());

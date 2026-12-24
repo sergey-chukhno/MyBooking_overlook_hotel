@@ -40,6 +40,7 @@ import {
   canAccessEmployeeConsole,
   canManageSettings,
   canViewAnalytics,
+  canManageEmployees,
   canViewEmployees,
   canViewEvents,
   canViewFeedback,
@@ -86,15 +87,66 @@ export function getCommandDestinationsForRole(
 ): CommandDestination[] {
   const destinations: CommandDestination[] = []
 
+  if (isReadOnlyAuditor(role)) {
+    destinations.push(
+      {
+        id: "admin-audit",
+        href: "/admin/audit",
+        labelKey: "nav.audit",
+        fallbackLabel: "Compliance Audit",
+        group: "workspace",
+        keywords: ["audit", "compliance", "reconciliation", "read-only", "financial"],
+        iconName: "audit",
+      },
+      {
+        id: "admin-analytics",
+        href: "/admin/analytics",
+        labelKey: "nav.analytics",
+        fallbackLabel: "Analytics",
+        group: "workspace",
+        keywords: ["analytics", "revenue", "revpar", "adr", "reports"],
+        iconName: "analytics",
+      },
+      {
+        id: "admin-users",
+        href: "/admin/users",
+        labelKey: "nav.users",
+        fallbackLabel: "Users",
+        group: "workspace",
+        keywords: ["users", "accounts", "roles", "rbac", "access"],
+        iconName: "users",
+      },
+      {
+        id: "admin-reservations",
+        href: "/admin/reservations",
+        labelKey: "nav.reservations",
+        fallbackLabel: "Reservations",
+        group: "workspace",
+        keywords: ["reservations", "bookings", "ledger", "revenue"],
+        iconName: "reservations",
+      },
+      {
+        id: "admin-loyalty",
+        href: "/admin/loyalty",
+        labelKey: "nav.loyalty",
+        fallbackLabel: "Loyalty",
+        group: "workspace",
+        keywords: ["loyalty", "points", "clawback", "ledger"],
+        iconName: "loyalty",
+      },
+    )
+    return destinations
+  }
+
   if (canAccessAdminConsole(role)) {
     destinations.push({
       id: "admin-dashboard",
       href: "/admin",
-      labelKey: isReadOnlyAuditor(role) ? "nav.audit" : "nav.dashboard",
-      fallbackLabel: isReadOnlyAuditor(role) ? "Compliance Audit" : "Admin Dashboard",
+      labelKey: "nav.dashboard",
+      fallbackLabel: "Admin Dashboard",
       group: "workspace",
-      keywords: ["admin", "home", "overview", "audit", "compliance", "kpi"],
-      iconName: isReadOnlyAuditor(role) ? "audit" : "dashboard",
+      keywords: ["admin", "home", "overview", "command", "kpi"],
+      iconName: "dashboard",
     })
   }
 
@@ -158,6 +210,29 @@ export function getCommandDestinationsForRole(
     })
   }
 
+  if (canManageEmployees(role)) {
+    destinations.push(
+      {
+        id: "admin-leave",
+        href: "/admin/leave",
+        labelKey: "nav.leave",
+        fallbackLabel: "Leave Approvals",
+        group: "workspace",
+        keywords: ["leave", "absence", "approvals", "vacation", "hr"],
+        iconName: "leave",
+      },
+      {
+        id: "admin-announcements",
+        href: "/admin/announcements",
+        labelKey: "nav.announcements",
+        fallbackLabel: "Staff Announcements",
+        group: "workspace",
+        keywords: ["announcements", "briefings", "housekeeping", "broadcast"],
+        iconName: "announcements",
+      },
+    )
+  }
+
   if (canViewFeedback(role)) {
     destinations.push({
       id: "admin-feedback",
@@ -207,14 +282,17 @@ export function getCommandDestinationsForRole(
   }
 
   if (canAccessEmployeeConsole(role)) {
+    const isFrontDesk = canAccessEmployeeBookings(role)
     destinations.push(
       {
-        id: "employee-dashboard",
-        href: "/employee/dashboard",
-        labelKey: "nav.dashboard",
-        fallbackLabel: "Staff Dashboard",
+        id: isFrontDesk ? "employee-front-desk" : "employee-housekeeping",
+        href: isFrontDesk ? "/employee/front-desk" : "/employee/housekeeping",
+        labelKey: isFrontDesk ? "nav.frontDesk" : "nav.housekeeping",
+        fallbackLabel: isFrontDesk ? "Front Desk" : "Housekeeping",
         group: "operations",
-        keywords: ["employee", "staff", "schedule", "tasks", "shifts"],
+        keywords: isFrontDesk
+          ? ["front desk", "arrivals", "dispatch", "check-in", "dashboard"]
+          : ["housekeeping", "maintenance", "turnover", "rooms", "floor", "dashboard"],
         iconName: "dashboard",
       },
       {

@@ -119,6 +119,86 @@
         "default-roles-mybooking",
         "ROLE_AUDITOR"
       ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000007",
+      "username": "manager@example.com",
+      "email": "manager@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Marcus",
+      "lastName": "Vance",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_PROPERTY_MANAGER"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000008",
+      "username": "maintenance@example.com",
+      "email": "maintenance@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Mateo",
+      "lastName": "Silva",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_MAINTENANCE"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000009",
+      "username": "revenue@example.com",
+      "email": "revenue@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Elena",
+      "lastName": "Rostova",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_REVENUE_MANAGER"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000010",
+      "username": "events@example.com",
+      "email": "events@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Camille",
+      "lastName": "Laurent",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KC_DEV_SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-mybooking",
+        "ROLE_EVENT_COORDINATOR"
+      ]
     }
   ]
 }

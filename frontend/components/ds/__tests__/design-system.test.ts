@@ -85,23 +85,27 @@ describe("Design System DS-001 primitives", () => {
       expect(hrefs).toContain("/admin")
       expect(hrefs).toContain("/admin/users")
       expect(hrefs).toContain("/admin/settings")
-      expect(hrefs).toContain("/employee/dashboard")
+      expect(hrefs).toContain("/employee/front-desk")
       expect(hrefs).toContain("/employee/bookings")
       expect(hrefs).not.toContain("/my-reservations")
     })
 
-    it("restricts AUDITOR to read-only inspection routes and blocks settings & employee consoles", () => {
+    it("restricts AUDITOR to dedicated read-only audit & financial inspection routes", () => {
       const hrefs = getCommandDestinationsForRole("AUDITOR").map((d) => d.href)
-      expect(hrefs).toContain("/admin")
+      expect(hrefs).toContain("/admin/audit")
       expect(hrefs).toContain("/admin/analytics")
+      expect(hrefs).toContain("/admin/users")
+      expect(hrefs).toContain("/admin/reservations")
+      expect(hrefs).toContain("/admin/loyalty")
       expect(hrefs).not.toContain("/admin/settings")
-      expect(hrefs).not.toContain("/employee/dashboard")
-      expect(hrefs).not.toContain("/employee/bookings")
+      expect(hrefs).not.toContain("/admin/rooms")
+      expect(hrefs).not.toContain("/employee/housekeeping")
+      expect(hrefs).not.toContain("/employee/front-desk")
     })
 
-    it("restricts HOUSEKEEPING to staff room/operations routes and excludes admin & front-desk bookings", () => {
+    it("restricts HOUSEKEEPING to housekeeping & operations routes and excludes admin & front-desk bookings", () => {
       const hrefs = getCommandDestinationsForRole("HOUSEKEEPING").map((d) => d.href)
-      expect(hrefs).toContain("/employee/dashboard")
+      expect(hrefs).toContain("/employee/housekeeping")
       expect(hrefs).toContain("/employee/rooms")
       expect(hrefs).toContain("/employee/announcements")
       expect(hrefs).not.toContain("/admin")
@@ -109,9 +113,9 @@ describe("Design System DS-001 primitives", () => {
       expect(hrefs).not.toContain("/employee/bookings")
     })
 
-    it("grants FRONT_DESK staff routes plus employee bookings without admin user management", () => {
+    it("grants FRONT_DESK front-desk workspace plus employee bookings without admin user management", () => {
       const hrefs = getCommandDestinationsForRole("FRONT_DESK").map((d) => d.href)
-      expect(hrefs).toContain("/employee/dashboard")
+      expect(hrefs).toContain("/employee/front-desk")
       expect(hrefs).toContain("/employee/bookings")
       expect(hrefs).not.toContain("/admin/users")
       expect(hrefs).not.toContain("/admin/settings")

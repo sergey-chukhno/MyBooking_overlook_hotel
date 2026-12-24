@@ -3,27 +3,23 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/auth-provider"
+import { ProtectedRoute } from "@/components/protected-route"
 
-export default function EmployeeRooms() {
-  const { user: employee, isLoading } = useAuth()
+export default function EmployeeRoomsPage() {
+  const { user, isLoading } = useAuth()
   const router = useRouter()
 
   useEffect(() => {
-    if (!isLoading && !employee) {
-      router.push("/employee/login")
+    if (!isLoading && user) {
+      router.replace("/employee/housekeeping")
     }
-  }, [employee, isLoading, router])
+  }, [isLoading, router, user])
 
-  useEffect(() => {
-    // Redirect to main rooms page for now
-    if (employee) {
-      router.push("/rooms")
-    }
-  }, [employee, router])
-
-  if (isLoading) {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>
-  }
-
-  return null
+  return (
+    <ProtectedRoute requiredRole="EMPLOYEE">
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Opening Housekeeping & Room Status Board...
+      </div>
+    </ProtectedRoute>
+  )
 }

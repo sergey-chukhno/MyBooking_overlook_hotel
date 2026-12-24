@@ -57,6 +57,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-dev_only_kc_admin_password_change_me}
       KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: http://127.0.0.1:${KC_HOST_PORT:-8180}
+      KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
       KC_SSL_REQUIRED: ${KC_SSL_REQUIRED:-external}

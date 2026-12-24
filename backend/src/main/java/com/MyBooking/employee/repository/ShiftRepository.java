@@ -82,7 +82,13 @@ public interface ShiftRepository extends JpaRepository<Shift, Long> {
     
     // ==================== PAGINATION SUPPORT ====================
     
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
+    Page<Shift> findAll(Pageable pageable);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<Shift> findByEmployee(User employee, Pageable pageable);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<Shift> findByEmployeeId(Long employeeId, Pageable pageable);
     Page<Shift> findByStartAtAfter(LocalDateTime startTime, Pageable pageable);
     Page<Shift> findByStartAtBefore(LocalDateTime startTime, Pageable pageable);
@@ -131,6 +137,7 @@ public interface ShiftRepository extends JpaRepository<Shift, Long> {
     List<Shift> findRecentShiftsByEmployeeId(@Param("employeeId") Long employeeId, 
                                             @Param("date") LocalDateTime date);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     @Query("SELECT s FROM Shift s WHERE " +
            "(:employeeId IS NULL OR s.employee.id = :employeeId) AND " +
            "(:startAt IS NULL OR s.startAt >= :startAt) AND " +

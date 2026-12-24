@@ -1,592 +1,780 @@
 "use client"
 
-import { useState, useEffect } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { 
-  ArrowLeft,
-  TrendingUp, 
-  TrendingDown,
-  DollarSign, 
-  Users, 
-  Building2, 
-  Calendar,
-  Star,
-  MessageSquare,
-  BarChart3,
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { toast } from "sonner"
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
   PieChart,
-  Activity,
-  RefreshCw
-} from 'lucide-react'
-import { useRouter } from 'next/navigation'
-import { toast } from 'sonner'
-import { loyaltyApi, feedbackApi, adminApi, apiClient, PaginatedResponse } from '@/lib/api'
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
+import {
+  AlertCircle,
+  BarChart3,
+  Download,
+  Inbox,
+  Layers,
+  PieChart as PieChartIcon,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  TrendingUp,
+} from "lucide-react"
+import { useAuth } from "@/components/auth-provider"
+import {
+  BentoKpiCard,
+  DS_CHART_PALETTE,
+  DsChartTooltip,
+  DsDonutLegend,
+  getSemanticChartColor,
+} from "@/components/ds"
+import {
+  adminApi,
+  apiClient,
+  feedbackApi,
+  loyaltyApi,
+  type Event,
+  type Feedback,
+  type LoyaltyAccount,
+  type PaginatedResponse,
+  type Reservation,
+  type Room,
+} from "@/lib/api"
+import {
+  canViewEvents,
+  canViewFeedback,
+  canViewLoyalty,
+  canViewReservations,
+  canViewRooms,
+} from "@/lib/rbac"
 
-interface AnalyticsData {
-  revenue: {
-    total: number
-    monthly: number
-    daily: number
-    trend: number
-  }
-  roomRevenue: number
-  occupancy: {
-    rate: number
-    totalRooms: number
-    occupiedRooms: number
-    trend: number
-  }
-  customers: {
-    total: number
-    newThisMonth: number
-    loyal: number
-    trend: number
-  }
-  bookings: {
-    total: number
-    thisMonth: number
-    cancelled: number
-    trend: number
-  }
-  events: {
-    total: number
-    thisMonth: number
-    revenue: number
-    trend: number
-  }
-  feedback: {
-    averageRating: number
-    totalReviews: number
-    positive: number
-    negative: number
-  }
+type ChartMetric = "revenue" | "bookings" | "adr" | "loyalty"
+type ChartGroupBy = "date" | "roomType" | "status" | "eventType"
+type ChartVizType = "area" | "bar" | "line" | "pie"
+type Timeframe = "7d" | "30d" | "90d" | "all"
+
+interface ChartDatum {
+  [key: string]: string | number
+  name: string
+  value: number
+  count: number
 }
 
 export function AnalyticsDashboard() {
-  const router = useRouter()
-  const [data, setData] = useState<AnalyticsData | null>(null)
+  const { user, activePropertyPublicId } = useAuth()
+
+  const allowReservations = canViewReservations(user?.role)
+  const allowRooms = canViewRooms(user?.role)
+  const allowEvents = canViewEvents(user?.role)
+  const allowFeedback = canViewFeedback(user?.role)
+  const allowLoyalty = canViewLoyalty(user?.role)
+
   const [loading, setLoading] = useState(true)
-  const [selectedPeriod, setSelectedPeriod] = useState<'7d' | '30d' | '90d' | '1y'>('30d')
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
+  const [error, setError] = useState<string | null>(null)
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [events, setEvents] = useState<Event[]>([])
+  const [feedbacks, setFeedbacks] = useState<Feedback[]>([])
+  const [loyaltyAccounts, setLoyaltyAccounts] = useState<LoyaltyAccount[]>([])
+
+  // Interactive Chart Builder Controls
+  const [metric, setMetric] = useState<ChartMetric>("revenue")
+  const [groupBy, setGroupBy] = useState<ChartGroupBy>("date")
+  const [chartType, setChartType] = useState<ChartVizType>("bar")
+  const [timeframe, setTimeframe] = useState<Timeframe>("all")
 
   useEffect(() => {
-    fetchAnalyticsData()
-  }, [selectedPeriod])
+    if (!allowEvents && groupBy === "eventType") {
+      setGroupBy("date")
+    }
+  }, [allowEvents, groupBy])
 
-  const fetchAnalyticsData = async () => {
+  useEffect(() => {
+    if (!allowLoyalty && metric === "loyalty") {
+      setMetric("revenue")
+    }
+  }, [allowLoyalty, metric])
+
+  const fetchAnalyticsData = useCallback(async () => {
     setLoading(true)
+    setError(null)
+    let failures = 0
+    const attemptedSources =
+      Number(allowReservations) +
+      Number(allowRooms) +
+      Number(allowEvents) +
+      Number(allowFeedback) +
+      Number(allowLoyalty)
+
     try {
-      // Fetch real data from all available APIs using proper API client
-      const [reservationsData, roomsData, eventsData, loyaltyData, feedbackData] = await Promise.all([
-        // Get reservations data for revenue and occupancy
-        apiClient.get<PaginatedResponse<any>>('/admin/reservations?page=0&size=1000')
-          .catch(error => {
-            console.error('Reservations API failed:', error)
-            return { content: [] }
-          }),
-        // Get rooms data for occupancy
-        apiClient.get<PaginatedResponse<any>>('/rooms?page=0&size=1000')
-          .catch(error => {
-            console.error('Rooms API failed:', error)
-            return { content: [] }
-          }),
-        // Get events data for event analytics
-        adminApi.getAllEvents().catch(() => ({ content: [] })),
-        // Get loyalty data for customer insights
-        loyaltyApi.getAllAccounts().catch(() => ({ content: [] })),
-        // Get feedback data for customer satisfaction
-        feedbackApi.getAllFeedbacks().catch(() => ({ content: [] }))
+      const [resPage, roomsPage, eventsPage, feedbackPage, loyaltyPage] = await Promise.all([
+        allowReservations
+          ? apiClient
+              .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=500")
+              .catch(() => {
+                failures += 1
+                return { content: [] as Reservation[] }
+              })
+          : Promise.resolve({ content: [] as Reservation[] }),
+        allowRooms
+          ? apiClient
+              .get<PaginatedResponse<Room>>("/rooms?page=0&size=500")
+              .catch(() => {
+                failures += 1
+                return { content: [] as Room[] }
+              })
+          : Promise.resolve({ content: [] as Room[] }),
+        allowEvents
+          ? adminApi.getAllEvents().catch(() => {
+              failures += 1
+              return { content: [] as Event[] }
+            })
+          : Promise.resolve({ content: [] as Event[] }),
+        allowFeedback
+          ? feedbackApi.getAllFeedbacks().catch(() => {
+              failures += 1
+              return { content: [] as Feedback[] }
+            })
+          : Promise.resolve({ content: [] as Feedback[] }),
+        allowLoyalty
+          ? loyaltyApi.getAllAccounts().catch(() => {
+              failures += 1
+              return { content: [] as LoyaltyAccount[] }
+            })
+          : Promise.resolve({ content: [] as LoyaltyAccount[] }),
       ])
-      
-      // Calculate analytics from real data
-      const reservations = reservationsData?.content || []
-      const rooms = roomsData?.content || []
-      const events = eventsData?.content || []
-      const loyaltyAccounts = loyaltyData?.content || []
-      const feedbacks = feedbackData?.content || []
-      
-      console.log('Analytics Debug:', {
-        reservations: reservations.length,
-        rooms: rooms.length,
-        events: events.length,
-        loyaltyAccounts: loyaltyAccounts.length,
-        feedbacks: feedbacks.length
-      })
-      
-      // 1. REVENUE CALCULATION from real reservations
-      const confirmedReservations = reservations.filter((r: any) => r.status === 'CONFIRMED')
-      const totalRevenue = confirmedReservations.reduce((sum: number, r: any) => {
-        return sum + (parseFloat(r.totalPrice) || 0)
-      }, 0)
-      
-      // 2. OCCUPANCY CALCULATION from real rooms and reservations
-      const totalRooms = rooms.length
-      const today = new Date()
-      
-      // Method 1: Count rooms with OCCUPIED status
-      const occupiedRoomsByStatus = rooms.filter((room: any) => room.status === 'OCCUPIED').length
-      
-      // Method 2: Count reservations currently active (check-in ≤ today ≤ check-out)
-      const currentlyActiveReservations = confirmedReservations.filter((r: any) => {
-        const checkIn = new Date(r.checkIn)
-        const checkOut = new Date(r.checkOut)
-        return checkIn <= today && checkOut >= today
-      }).length
-      
-      // Use the higher of the two methods for more accurate occupancy
-      const occupiedRooms = Math.max(occupiedRoomsByStatus, currentlyActiveReservations)
-      const occupancyRate = totalRooms > 0 ? (occupiedRooms / totalRooms) * 100 : 0
-      
-      console.log('Analytics Occupancy Debug:', {
-        totalRooms,
-        occupiedRoomsByStatus,
-        currentlyActiveReservations,
-        occupiedRooms,
-        occupancyRate,
-        roomStatuses: rooms.map((r: any) => ({ id: r.id, status: r.status }))
-      })
-      
-      // 3. CUSTOMER METRICS from real loyalty data
-      const totalCustomers = loyaltyAccounts.length
-      const activeLoyaltyUsers = loyaltyAccounts.filter((acc: any) => acc.balance > 0).length
-      
-      // 4. BOOKING METRICS from real reservations
-      const totalBookings = reservations.length
-      const cancelledBookings = reservations.filter((r: any) => r.status === 'CANCELLED').length
-      
-      // 5. EVENT METRICS from real events
-      const totalEvents = events.length
-      const eventRevenue = events.reduce((sum: number, e: any) => {
-        return sum + (parseFloat(e.price) || 0)
-      }, 0)
-      
-      // 6. FEEDBACK METRICS from real feedback data
-      const averageRating = feedbacks.length > 0 
-        ? feedbacks.reduce((sum: number, f: any) => sum + f.rating, 0) / feedbacks.length 
-        : 0
-      const positiveFeedback = feedbacks.filter((f: any) => f.rating >= 4).length
-      const negativeFeedback = feedbacks.filter((f: any) => f.rating < 3).length
-      
-      // Calculate actual revenue breakdown
-      const roomRevenue = totalRevenue // All revenue from reservations is room revenue
-      const eventRevenueAmount = eventRevenue // Event revenue from events data
-      const totalCalculatedRevenue = roomRevenue + eventRevenueAmount
-      
-      console.log('Revenue Debug:', {
-        totalRevenue,
-        roomRevenue,
-        eventRevenue: eventRevenueAmount,
-        totalCalculatedRevenue,
-        reservations: confirmedReservations.length,
-        events: events.length
-      })
-      
-      // Transform data to match our interface
-      setData({
-        revenue: {
-          total: totalCalculatedRevenue, // Use calculated total
-          monthly: totalCalculatedRevenue, // Use same as total for now (can be improved with date filtering)
-          daily: totalCalculatedRevenue / 30, // Estimate daily
-          trend: 12.5 // Placeholder trend
-        },
-        roomRevenue: roomRevenue, // Add room revenue
-        occupancy: {
-          rate: occupancyRate,
-          totalRooms: totalRooms,
-          occupiedRooms: occupiedRooms,
-          trend: 5.2 // Placeholder trend
-        },
-        customers: {
-          total: totalCustomers,
-          newThisMonth: Math.floor(totalCustomers * 0.1), // Estimate new customers
-          loyal: activeLoyaltyUsers,
-          trend: 8.7 // Placeholder trend
-        },
-        bookings: {
-          total: totalBookings,
-          thisMonth: Math.floor(totalBookings * 0.3), // Estimate monthly
-          cancelled: cancelledBookings,
-          trend: -2.1 // Placeholder trend
-        },
-        events: {
-          total: totalEvents,
-          thisMonth: Math.floor(totalEvents * 0.2), // Estimate monthly
-          revenue: eventRevenue,
-          trend: 15.3 // Placeholder trend
-        },
-        feedback: {
-          averageRating: averageRating,
-          totalReviews: feedbacks.length,
-          positive: positiveFeedback,
-          negative: negativeFeedback
-        }
-      })
-      setLastUpdated(new Date())
+
+      if (attemptedSources > 0 && failures === attemptedSources) {
+        setError("Unable to load analytics datasets from backend.")
+        return
+      }
+
+      setReservations(resPage?.content ?? [])
+      setRooms(roomsPage?.content ?? [])
+      setEvents(eventsPage?.content ?? [])
+      setFeedbacks(feedbackPage?.content ?? [])
+      setLoyaltyAccounts(loyaltyPage?.content ?? [])
     } catch {
-      toast.error("Failed to load analytics data from backend")
-      setData(null)
+      setError("Failed to compute analytics studio datasets.")
     } finally {
       setLoading(false)
     }
+  }, [allowEvents, allowFeedback, allowLoyalty, allowReservations, allowRooms])
+
+  useEffect(() => {
+    void fetchAnalyticsData()
+  }, [fetchAnalyticsData, activePropertyPublicId])
+
+  // Timeframe-filtered reservations
+  const filteredReservations = useMemo(() => {
+    if (timeframe === "all") return reservations
+    const days = timeframe === "7d" ? 7 : timeframe === "30d" ? 30 : 90
+    const cutoff = new Date()
+    cutoff.setDate(cutoff.getDate() - days)
+    return reservations.filter((r) => {
+      const ref = r.checkIn || r.createdAt
+      return ref ? new Date(ref) >= cutoff : true
+    })
+  }, [reservations, timeframe])
+
+  // Room lookup by id/number for category attribution
+  const roomTypeByNumber = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const r of rooms) {
+      map.set(String(r.number), r.roomType || "STANDARD")
+      map.set(String(r.publicId), r.roomType || "STANDARD")
+    }
+    return map
+  }, [rooms])
+
+  // Real BI KPIs (strictly zero-guarded, zero NaN, zero hardcoded fake deltas)
+  const biMetrics = useMemo(() => {
+    const confirmed = filteredReservations.filter((r) => r.status === "CONFIRMED")
+    const cancelled = filteredReservations.filter((r) => r.status === "CANCELLED")
+    const roomRevenue = confirmed.reduce((sum, r) => sum + (Number(r.totalPrice) || 0), 0)
+    const eventRevenue = events.reduce((sum, e) => sum + (Number(e.price) || 0), 0)
+    const adr = confirmed.length > 0 ? roomRevenue / confirmed.length : 0
+    const revPar = rooms.length > 0 ? roomRevenue / rooms.length : 0
+    const cancellationRate =
+      filteredReservations.length > 0
+        ? (cancelled.length / filteredReservations.length) * 100
+        : 0
+    const avgEventPrice = events.length > 0 ? eventRevenue / events.length : 0
+    const avgRating =
+      feedbacks.length > 0
+        ? feedbacks.reduce((sum, f) => sum + (Number(f.rating) || 0), 0) / feedbacks.length
+        : 0
+    const activeLoyaltyCount = loyaltyAccounts.filter((a) => (Number(a.balance) || 0) > 0).length
+
+    return {
+      roomRevenue,
+      eventRevenue,
+      adr,
+      revPar,
+      cancellationRate,
+      avgEventPrice,
+      avgRating,
+      activeLoyaltyCount,
+      confirmedCount: confirmed.length,
+    }
+  }, [events, feedbacks, filteredReservations, loyaltyAccounts, rooms.length])
+
+  // Dynamically constructed chart dataset based on user's Metric + GroupBy selection
+  const constructedSeries: ChartDatum[] = useMemo(() => {
+    if (metric === "loyalty") {
+      return loyaltyAccounts
+        .slice(0, 12)
+        .map((acc) => ({
+          name: acc.userName || acc.userEmail.split("@")[0] || "Account",
+          value: Number(acc.balance) || 0,
+          count: 1,
+        }))
+        .sort((a, b) => b.value - a.value)
+    }
+
+    if (groupBy === "eventType") {
+      const buckets = new Map<string, { total: number; count: number }>()
+      for (const e of events) {
+        const key = e.eventType || "GENERAL"
+        const prev = buckets.get(key) ?? { total: 0, count: 0 }
+        prev.total += Number(e.price) || 0
+        prev.count += 1
+        buckets.set(key, prev)
+      }
+      return Array.from(buckets.entries()).map(([name, agg]) => ({
+        name,
+        value:
+          metric === "bookings"
+            ? agg.count
+            : metric === "adr"
+              ? agg.count > 0
+                ? Number((agg.total / agg.count).toFixed(2))
+                : 0
+              : Number(agg.total.toFixed(2)),
+        count: agg.count,
+      }))
+    }
+
+    const buckets = new Map<string, { total: number; count: number }>()
+    for (const r of filteredReservations) {
+      let key = "Unknown"
+      if (groupBy === "date") {
+        key = (r.checkIn || r.createdAt || "").slice(0, 10) || "Unscheduled"
+      } else if (groupBy === "status") {
+        key = r.status || "PENDING"
+      } else if (groupBy === "roomType") {
+        key =
+          roomTypeByNumber.get(String(r.roomNumber ?? "")) ??
+          roomTypeByNumber.get(String(r.roomId ?? "")) ??
+          "STANDARD"
+      }
+
+      const prev = buckets.get(key) ?? { total: 0, count: 0 }
+      const price = r.status === "CANCELLED" && metric === "revenue" ? 0 : Number(r.totalPrice) || 0
+      prev.total += price
+      prev.count += 1
+      buckets.set(key, prev)
+    }
+
+    const entries = Array.from(buckets.entries()).map(([name, agg]) => ({
+      name,
+      value:
+        metric === "bookings"
+          ? agg.count
+          : metric === "adr"
+            ? agg.count > 0
+              ? Number((agg.total / agg.count).toFixed(2))
+              : 0
+            : Number(agg.total.toFixed(2)),
+      count: agg.count,
+    }))
+
+    return groupBy === "date" ? entries.sort((a, b) => a.name.localeCompare(b.name)) : entries
+  }, [events, filteredReservations, groupBy, loyaltyAccounts, metric, roomTypeByNumber])
+
+  // Secondary BI Charts: Revenue by Suite Category + Status Mix
+  const revenueBySuiteCategory = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const r of filteredReservations.filter((x) => x.status === "CONFIRMED")) {
+      const cat =
+        roomTypeByNumber.get(String(r.roomNumber ?? "")) ??
+        roomTypeByNumber.get(String(r.roomId ?? "")) ??
+        "STANDARD"
+      map.set(cat, (map.get(cat) ?? 0) + (Number(r.totalPrice) || 0))
+    }
+    return Array.from(map.entries()).map(([name, revenue]) => ({
+      name,
+      revenue: Number(revenue.toFixed(2)),
+    }))
+  }, [filteredReservations, roomTypeByNumber])
+
+  const statusBreakdown = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const r of filteredReservations) {
+      const st = r.status || "PENDING"
+      counts.set(st, (counts.get(st) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([name, value]) => ({ name, value }))
+  }, [filteredReservations])
+
+  const handleExportCsv = () => {
+    if (constructedSeries.length === 0) {
+      toast.info("No data points to export")
+      return
+    }
+    const header = `Dimension (${groupBy}),Metric (${metric}),Records`
+    const rows = constructedSeries.map((d) => `"${d.name}",${d.value},${d.count}`)
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `mybooking-analytics-${metric}-by-${groupBy}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    toast.success("Analytics CSV exported")
   }
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(amount)
+  const formatMetricValue = (v: number) => {
+    if (metric === "bookings") return `${v} stays`
+    if (metric === "loyalty") return `${v.toLocaleString("en-US")} pts`
+    return `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const formatPercentage = (value: number) => {
-    return `${value > 0 ? '+' : ''}${value.toFixed(1)}%`
-  }
-
-  if (loading) {
+  if (error) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={() => router.push('/admin')}
-              className="flex items-center gap-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Dashboard
-            </Button>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Analytics Dashboard</h1>
-              <p className="text-muted-foreground">Hotel performance metrics and insights</p>
-            </div>
-          </div>
-        </div>
-        
-        <div className="flex items-center justify-center py-12">
-          <div className="flex items-center gap-2">
-            <RefreshCw className="h-5 w-5 animate-spin" />
-            <span>Loading analytics data...</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (!data) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={() => router.push('/admin')}
-              className="flex items-center gap-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Dashboard
-            </Button>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Analytics Dashboard</h1>
-              <p className="text-muted-foreground">Hotel performance metrics and insights</p>
-            </div>
-          </div>
-        </div>
-        
-        <div className="text-center py-12">
-          <BarChart3 className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-          <h3 className="text-xl font-semibold">No Analytics Data Available</h3>
-          <p className="text-muted-foreground mt-2">Unable to load analytics data. Please try again.</p>
-          <Button onClick={fetchAnalyticsData} className="mt-4">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Retry
-          </Button>
-        </div>
+      <div
+        role="alert"
+        className="ds-3d-card flex flex-col items-center justify-center gap-3 rounded-[20px] p-10 text-center"
+      >
+        <AlertCircle className="h-6 w-6 text-rose-500" />
+        <p className="text-sm font-semibold text-foreground">{error}</p>
+        <button
+          type="button"
+          onClick={() => void fetchAnalyticsData()}
+          className="ds-3d-copper-btn rounded-xl px-4 py-2 text-xs font-semibold"
+        >
+          Retry
+        </button>
       </div>
     )
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => router.push('/admin')}
-            className="flex items-center gap-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </Button>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Analytics Dashboard</h1>
-            <p className="text-muted-foreground">
-              Hotel performance metrics and insights
-              {lastUpdated && (
-                <span className="ml-2 text-xs">
-                  • Last updated: {lastUpdated.toLocaleTimeString()}
-                </span>
-              )}
+      {/* Row 1: Deep-Dive Yield & BI KPIs (distinct from Command Deck's operational counters) */}
+      <div className="ds-fade-up grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <BentoKpiCard
+          label="REVPAR (REVENUE / SUITE)"
+          value={`$${biMetrics.revPar.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          subtitle={`${rooms.length} active suites`}
+          accent="copper"
+          loading={loading}
+          icon={<TrendingUp className="h-4 w-4" />}
+        />
+        <BentoKpiCard
+          label="AVERAGE STAY VALUE (ADR)"
+          value={`$${biMetrics.adr.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          subtitle={`${biMetrics.confirmedCount} confirmed bookings`}
+          accent="emerald"
+          loading={loading}
+          icon={<BarChart3 className="h-4 w-4" />}
+        />
+        <BentoKpiCard
+          label="CANCELLATION RATE"
+          value={`${biMetrics.cancellationRate.toFixed(1)}%`}
+          subtitle={`${filteredReservations.length} total reservations`}
+          accent={biMetrics.cancellationRate > 25 ? "rose" : "amber"}
+          loading={loading}
+          icon={<Layers className="h-4 w-4" />}
+        />
+        {allowFeedback ? (
+          <BentoKpiCard
+            label="GUEST SATISFACTION"
+            value={biMetrics.avgRating > 0 ? `${biMetrics.avgRating.toFixed(1)} / 5` : "—"}
+            subtitle={
+              feedbacks.length > 0
+                ? `${feedbacks.length} verified reviews`
+                : "No guest reviews yet"
+            }
+            accent="default"
+            loading={loading}
+            icon={<Star className="h-4 w-4" />}
+          />
+        ) : (
+          <BentoKpiCard
+            label="TOTAL ROOM REVENUE"
+            value={`$${biMetrics.roomRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            subtitle={`${biMetrics.confirmedCount} confirmed stays`}
+            accent="copper"
+            loading={loading}
+            icon={<TrendingUp className="h-4 w-4" />}
+          />
+        )}
+      </div>
+
+      {/* Row 2: Interactive Dynamic Constructable Chart Builder */}
+      <div className="ds-3d-card ds-fade-up rounded-[20px] p-5 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E08E45]/35 bg-[#E08E45]/12 text-[#E08E45]">
+              <SlidersHorizontal className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+                INTERACTIVE CHART BUILDER
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Construct live BI visualizations across metrics, dimensions, timeframes, and chart types
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Dynamic Controls Bar */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Metric (Y-Axis)
+            </span>
+            <select
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as ChartMetric)}
+              className="ds-3d-recessed h-9 w-full rounded-xl px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/30"
+            >
+              <option value="revenue">Confirmed Revenue (USD)</option>
+              <option value="bookings">Reservation Volume (Count)</option>
+              <option value="adr">Average Stay Value (USD)</option>
+              {allowLoyalty && <option value="loyalty">Loyalty Points Balance</option>}
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Group By (X-Axis)
+            </span>
+            <select
+              value={groupBy}
+              disabled={metric === "loyalty"}
+              onChange={(e) => setGroupBy(e.target.value as ChartGroupBy)}
+              className="ds-3d-recessed h-9 w-full rounded-xl px-3 text-xs font-medium text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring/30"
+            >
+              <option value="date">Check-In Date</option>
+              <option value="roomType">Suite Category</option>
+              <option value="status">Reservation Status</option>
+              {allowEvents && <option value="eventType">Event Category</option>}
+            </select>
+          </label>
+
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Chart Type
+            </span>
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-muted/40 p-1">
+              {(["bar", "area", "line", "pie"] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setChartType(type)}
+                  className={`rounded-lg py-1 font-mono text-[11px] font-medium uppercase transition-all ${
+                    chartType === type
+                      ? "bg-[#E08E45] text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Timeframe
+            </span>
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-muted/40 p-1">
+              {(["7d", "30d", "90d", "all"] as const).map((tf) => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => setTimeframe(tf)}
+                  className={`rounded-lg py-1 font-mono text-[11px] font-medium uppercase transition-all ${
+                    timeframe === tf
+                      ? "bg-[#E08E45] text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Rendered Dynamic Chart */}
+        {loading ? (
+          <div className="h-[290px] w-full animate-pulse rounded-xl bg-muted/60" />
+        ) : constructedSeries.length === 0 ? (
+          <div className="flex h-[290px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 text-center px-4">
+            <Inbox className="h-6 w-6 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">
+              No records match this Metric + Dimension combination
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Try switching Timeframe to All or selecting another dimension.
             </p>
           </div>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={fetchAnalyticsData}
-            className="flex items-center gap-2"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
-        </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="h-[290px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                {chartType === "bar" ? (
+                  <BarChart data={constructedSeries} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <Tooltip
+                      cursor={false}
+                      content={<DsChartTooltip valueFormatter={(v) => formatMetricValue(v)} hideZero />}
+                    />
+                    <Bar
+                      dataKey="value"
+                      maxBarSize={40}
+                      radius={[8, 8, 0, 0]}
+                      activeBar={{ fillOpacity: 1, stroke: "#FFF7ED", strokeWidth: 1 }}
+                    >
+                      {constructedSeries.map((entry, idx) => (
+                        <Cell key={entry.name} fill={getSemanticChartColor(entry.name, idx)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                ) : chartType === "area" ? (
+                  <AreaChart data={constructedSeries} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                    <defs>
+                      <linearGradient id="builderCopperFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#E08E45" stopOpacity={0.35} />
+                        <stop offset="100%" stopColor="#E08E45" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <Tooltip content={<DsChartTooltip valueFormatter={(v) => formatMetricValue(v)} />} />
+                    <Area type="monotone" dataKey="value" stroke="#E08E45" strokeWidth={2.5} fill="url(#builderCopperFill)" />
+                  </AreaChart>
+                ) : chartType === "line" ? (
+                  <LineChart data={constructedSeries} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border/70" />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                    <Tooltip content={<DsChartTooltip valueFormatter={(v) => formatMetricValue(v)} />} />
+                    <Line type="monotone" dataKey="value" stroke="#E08E45" strokeWidth={2.5} dot={{ r: 4, fill: "#E08E45" }} />
+                  </LineChart>
+                ) : (
+                  <PieChart>
+                    <Pie
+                      data={constructedSeries}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={62}
+                      outerRadius={108}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {constructedSeries.map((entry, idx) => (
+                        <Cell key={entry.name} fill={getSemanticChartColor(entry.name, idx)} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<DsChartTooltip valueFormatter={(v) => formatMetricValue(v)} />} />
+                  </PieChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+            {chartType === "pie" && (
+              <DsDonutLegend
+                items={constructedSeries.map((e, idx) => ({
+                  name: e.name,
+                  value: e.value,
+                  color: getSemanticChartColor(e.name, idx),
+                }))}
+              />
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(data.revenue.total)}</div>
-            <div className="flex items-center text-xs text-muted-foreground">
-              {data.revenue.trend > 0 ? (
-                <TrendingUp className="h-3 w-3 text-green-600 mr-1" />
-              ) : (
-                <TrendingDown className="h-3 w-3 text-red-600 mr-1" />
-              )}
-              <span className={data.revenue.trend > 0 ? 'text-green-600' : 'text-red-600'}>
-                {formatPercentage(data.revenue.trend)}
-              </span>
-              <span className="ml-1">from last month</span>
+      {/* Row 3: Secondary BI Breakdowns (Suite Category Revenue + Status Mix + Events Summary) */}
+      <div className="ds-fade-up grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="ds-3d-card rounded-[20px] p-5 lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+              REVENUE BY SUITE CATEGORY
+            </h3>
+            <BarChart3 className="h-4 w-4 text-[#E08E45]" />
+          </div>
+          {revenueBySuiteCategory.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted-foreground">
+              No confirmed suite revenue recorded yet.
+            </p>
+          ) : (
+            <div className="h-[200px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={revenueBySuiteCategory} layout="vertical" margin={{ left: 10, right: 16 }}>
+                  <XAxis type="number" hide />
+                  <YAxis type="category" dataKey="name" width={75} tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11, fontFamily: "var(--font-mono)" }} className="text-muted-foreground" />
+                  <Tooltip
+                    cursor={false}
+                    content={<DsChartTooltip valueFormatter={(v) => `$${v.toLocaleString("en-US")}`} hideZero />}
+                  />
+                  <Bar
+                    dataKey="revenue"
+                    barSize={24}
+                    radius={[0, 8, 8, 0]}
+                    activeBar={{ fillOpacity: 1, stroke: "#ECFDF5", strokeWidth: 1 }}
+                  >
+                    {revenueBySuiteCategory.map((entry, idx) => (
+                      <Cell key={entry.name} fill={DS_CHART_PALETTE[idx % DS_CHART_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Occupancy Rate</CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.occupancy.rate.toFixed(2)}%</div>
-            <div className="flex items-center text-xs text-muted-foreground">
-              {data.occupancy.trend > 0 ? (
-                <TrendingUp className="h-3 w-3 text-green-600 mr-1" />
-              ) : (
-                <TrendingDown className="h-3 w-3 text-red-600 mr-1" />
-              )}
-              <span className={data.occupancy.trend > 0 ? 'text-green-600' : 'text-red-600'}>
-                {formatPercentage(data.occupancy.trend)}
-              </span>
-              <span className="ml-1">from last month</span>
+        <div className="ds-3d-card rounded-[20px] p-5 lg:col-span-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+              BOOKING STATUS MIX
+            </h3>
+            <PieChartIcon className="h-4 w-4 text-[#E08E45]" />
+          </div>
+          {statusBreakdown.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted-foreground">
+              No reservations recorded yet.
+            </p>
+          ) : (
+            <div>
+              <div className="h-[175px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={statusBreakdown}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={46}
+                      outerRadius={74}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {statusBreakdown.map((entry, idx) => (
+                        <Cell key={entry.name} fill={getSemanticChartColor(entry.name, idx)} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={
+                        <DsChartTooltip
+                          valueFormatter={(v) => `${v} ${v === 1 ? "booking" : "bookings"}`}
+                        />
+                      }
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <DsDonutLegend
+                items={statusBreakdown.map((e, i) => ({
+                  name: e.name,
+                  value: e.value,
+                  color: getSemanticChartColor(e.name, i),
+                }))}
+              />
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Loyal Customers</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.customers.total.toLocaleString()}</div>
-            <div className="flex items-center text-xs text-muted-foreground">
-              {data.customers.trend > 0 ? (
-                <TrendingUp className="h-3 w-3 text-green-600 mr-1" />
-              ) : (
-                <TrendingDown className="h-3 w-3 text-red-600 mr-1" />
-              )}
-              <span className={data.customers.trend > 0 ? 'text-green-600' : 'text-red-600'}>
-                {formatPercentage(data.customers.trend)}
-              </span>
-              <span className="ml-1">from last month</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Average Rating</CardTitle>
-            <Star className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.feedback.averageRating.toFixed(1)}</div>
-            <div className="flex items-center text-xs text-muted-foreground">
-              <span>{data.feedback.totalReviews} reviews</span>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="ds-3d-card flex flex-col justify-between rounded-[20px] p-5 lg:col-span-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+              {allowEvents && allowLoyalty
+                ? "EVENTS & LOYALTY"
+                : allowEvents && !allowLoyalty
+                  ? "EVENTS & YIELD"
+                  : !allowEvents && allowLoyalty
+                    ? "YIELD & LOYALTY"
+                    : "YIELD SUMMARY"}
+            </h3>
+            <Sparkles className="h-4 w-4 text-[#E08E45]" />
+          </div>
+          <div className="mt-4 space-y-3">
+            {allowEvents ? (
+              <div className="rounded-xl border border-border/70 bg-muted/35 p-3">
+                <p className="font-mono text-[10px] uppercase text-muted-foreground">Hosted Events</p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">{events.length}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Avg ${biMetrics.avgEventPrice.toFixed(2)} / event
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border/70 bg-muted/35 p-3">
+                <p className="font-mono text-[10px] uppercase text-muted-foreground">Room Revenue</p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">
+                  ${biMetrics.roomRevenue.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  ADR ${biMetrics.adr.toFixed(2)} / stay
+                </p>
+              </div>
+            )}
+            {allowLoyalty ? (
+              <div className="rounded-xl border border-border/70 bg-muted/35 p-3">
+                <p className="font-mono text-[10px] uppercase text-muted-foreground">Active Loyalty</p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">
+                  {biMetrics.activeLoyaltyCount}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  of {loyaltyAccounts.length} total accounts
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border/70 bg-muted/35 p-3">
+                <p className="font-mono text-[10px] uppercase text-muted-foreground">Confirmed Stays</p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">
+                  {biMetrics.confirmedCount}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {allowEvents
+                    ? `Room Rev $${biMetrics.roomRevenue.toFixed(0)}`
+                    : `${rooms.length} active suites`}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-
-      {/* Detailed Analytics */}
-      <Tabs defaultValue="revenue" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="revenue">Revenue</TabsTrigger>
-          <TabsTrigger value="occupancy">Occupancy</TabsTrigger>
-          <TabsTrigger value="customers">Customers</TabsTrigger>
-          <TabsTrigger value="events">Events</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="revenue" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Monthly Revenue</CardTitle>
-                <CardDescription>Revenue for current month</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{formatCurrency(data.revenue.monthly)}</div>
-                <div className="flex items-center text-sm text-muted-foreground mt-2">
-                  <Activity className="h-4 w-4 mr-1" />
-                  <span>Daily average: {formatCurrency(data.revenue.daily)}</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Room Revenue</CardTitle>
-                <CardDescription>Revenue from room bookings</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{formatCurrency(data.roomRevenue)}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  From room bookings
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Event Revenue</CardTitle>
-                <CardDescription>Revenue from events and services</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{formatCurrency(data.events.revenue)}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  From {data.events.total} events
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="occupancy" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Current Occupancy</CardTitle>
-                <CardDescription>Real-time occupancy status</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{data.occupancy.rate.toFixed(2)}%</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {data.occupancy.occupiedRooms} of {data.occupancy.totalRooms} rooms occupied
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Occupancy Trend</CardTitle>
-                <CardDescription>Monthly occupancy comparison</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">
-                  {data.occupancy.trend > 0 ? '+' : ''}{data.occupancy.trend}%
-                </div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {data.occupancy.trend > 0 ? 'Increase' : 'Decrease'} from last month
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="customers" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">New Customers</CardTitle>
-                <CardDescription>Customers registered this month</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{data.customers.newThisMonth}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {((data.customers.newThisMonth / data.customers.total) * 100).toFixed(1)}% of total
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Loyal Customers</CardTitle>
-                <CardDescription>Customers with loyalty points</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{data.customers.loyal}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {((data.customers.loyal / data.customers.total) * 100).toFixed(1)}% of total
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Customer Growth</CardTitle>
-                <CardDescription>Monthly customer growth rate</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">
-                  {data.customers.trend > 0 ? '+' : ''}{data.customers.trend}%
-                </div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {data.customers.trend > 0 ? 'Growing' : 'Declining'} customer base
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="events" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Total Events</CardTitle>
-                <CardDescription>All events hosted</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{data.events.total}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  {data.events.thisMonth} events this month
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Event Revenue</CardTitle>
-                <CardDescription>Revenue from events and services</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{formatCurrency(data.events.revenue)}</div>
-                <div className="text-sm text-muted-foreground mt-2">
-                  Average: {formatCurrency(data.events.revenue / data.events.total)} per event
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-      </Tabs>
     </div>
   )
 }

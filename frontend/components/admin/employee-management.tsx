@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { BentoKpiCard, DS_CHART_PALETTE, DsChartTooltip } from '@/components/ds'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -184,6 +186,20 @@ export function EmployeeManagement() {
     return matchesSearch && matchesStatus
   })
 
+  const activeStaffCount = useMemo(
+    () => employees.filter((e) => e.status === 'ACTIVE').length,
+    [employees],
+  )
+  const inactiveStaffCount = employees.length - activeStaffCount
+  const roleDistribution = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const e of employees) {
+      const title = e.jobTitle || 'Unassigned'
+      counts.set(title, (counts.get(title) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([jobTitle, count]) => ({ jobTitle, count }))
+  }, [employees])
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -210,16 +226,77 @@ export function EmployeeManagement() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Employee Management</h1>
-          <p className="text-muted-foreground">
-            Manage hotel employees and their information
+          <h1 className="font-display text-2xl font-bold text-foreground">Employee Management</h1>
+          <p className="text-xs text-muted-foreground">
+            Workforce roster, active staffing mix, and HR profiles
           </p>
         </div>
-        <Button onClick={() => setShowCreateForm(true)}>
+        <Button onClick={() => setShowCreateForm(true)} className="ds-3d-copper-btn rounded-xl">
           <UserPlus className="h-4 w-4 mr-2" />
           Add Employee
         </Button>
       </div>
+
+      {/* Live Workforce KPIs & Job Title Breakdown Chart */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <BentoKpiCard label="TOTAL ROSTER" value={employees.length} accent="default" icon={<Users className="h-4 w-4" />} />
+        <BentoKpiCard label="ACTIVE STAFF" value={activeStaffCount} accent="emerald" icon={<CheckCircle className="h-4 w-4" />} />
+        <BentoKpiCard label="INACTIVE / ON LEAVE" value={inactiveStaffCount} accent="amber" icon={<XCircle className="h-4 w-4" />} />
+      </div>
+
+      {roleDistribution.length > 0 && (
+        <div className="ds-3d-card rounded-[20px] p-5">
+          <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+            STAFF DISTRIBUTION BY ROLE / JOB TITLE
+          </h2>
+          <div
+            className="w-full"
+            style={{ height: Math.max(210, roleDistribution.length * 34) }}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={roleDistribution}
+                layout="vertical"
+                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="currentColor" className="text-border/70" />
+                <XAxis
+                  type="number"
+                  allowDecimals={false}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fill: 'currentColor', fontSize: 11, fontFamily: 'var(--font-mono)' }}
+                  className="text-muted-foreground"
+                />
+                <YAxis
+                  type="category"
+                  dataKey="jobTitle"
+                  width={190}
+                  interval={0}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fill: 'currentColor', fontSize: 11, fontFamily: 'var(--font-mono)' }}
+                  className="text-muted-foreground"
+                />
+                <Tooltip
+                  cursor={false}
+                  content={<DsChartTooltip valueFormatter={(v) => `${v} staff`} hideZero />}
+                />
+                <Bar
+                  dataKey="count"
+                  barSize={20}
+                  radius={[0, 8, 8, 0]}
+                  activeBar={{ fillOpacity: 1, stroke: '#FFF7ED', strokeWidth: 1 }}
+                >
+                  {roleDistribution.map((entry, idx) => (
+                    <Cell key={entry.jobTitle} fill={DS_CHART_PALETTE[idx % DS_CHART_PALETTE.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>

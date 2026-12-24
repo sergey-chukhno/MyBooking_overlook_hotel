@@ -708,6 +708,7 @@ export interface LeaveRequest {
   employeePublicId: string
   employeeId?: string
   employeeName: string
+  employeeEmail?: string
   employee?: { firstName?: string; lastName?: string; email?: string }
   startDate: string
   endDate: string
@@ -1876,6 +1877,18 @@ export const reservationApi = {
 export const announcementApi = {
   getVisibleAnnouncements: async (page: number = 0, size: number = 50): Promise<PaginatedResponse<Announcement>> => {
     return apiClient.get<PaginatedResponse<Announcement>>(`${API_ENDPOINTS.ANNOUNCEMENTS.LIST}?page=${page}&size=${size}`)
+  },
+  createAnnouncement: async (payload: {
+    title: string
+    content: string
+    priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+    targetDepartment?: string
+    targetRole?: string
+  }): Promise<Announcement> => {
+    return apiClient.post<Announcement>(API_ENDPOINTS.ADMIN_ANNOUNCEMENTS.CREATE, payload)
+  },
+  archiveAnnouncement: async (announcementPublicId: string): Promise<Announcement> => {
+    return apiClient.patch<Announcement>(API_ENDPOINTS.ADMIN_ANNOUNCEMENTS.ARCHIVE(announcementPublicId))
   },
   getReplies: async (announcementPublicId: string): Promise<AnnouncementReply[]> => {
     return apiClient.get<AnnouncementReply[]>(API_ENDPOINTS.ANNOUNCEMENTS.REPLIES(announcementPublicId))

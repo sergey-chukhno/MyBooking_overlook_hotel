@@ -183,29 +183,38 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     
     // ==================== PAGINATION SUPPORT ====================
     
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
+    Page<LeaveRequest> findAll(Pageable pageable);
+
     /**
      * Find all leave requests for a specific employee with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<LeaveRequest> findByEmployee(User employee, Pageable pageable);
     
     /**
      * Find all leave requests for a specific employee by ID with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<LeaveRequest> findByEmployeeId(Long employeeId, Pageable pageable);
     
     /**
      * Find all leave requests with a specific status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<LeaveRequest> findByStatus(LeaveRequestStatus status, Pageable pageable);
     
     /**
      * Find all leave requests for a specific employee with a specific status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<LeaveRequest> findByEmployeeAndStatus(User employee, LeaveRequestStatus status, Pageable pageable);
     
     /**
      * Find all leave requests for a specific employee by ID with a specific status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<LeaveRequest> findByEmployeeIdAndStatus(Long employeeId, LeaveRequestStatus status, Pageable pageable);
     
     /**

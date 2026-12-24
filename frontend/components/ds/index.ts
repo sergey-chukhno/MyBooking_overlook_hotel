@@ -21,6 +21,15 @@ export type {
   RoomKeycapStatus,
 } from "./floor-room-grid"
 
+export {
+  DsChartTooltip,
+  DsDonutLegend,
+  DS_BAR_CURSOR,
+  DS_CHART_PALETTE,
+  getSemanticChartColor,
+} from "./chart-tooltip"
+export type { DsChartTooltipProps, DsDonutLegendItem } from "./chart-tooltip"
+
 export { WorkspaceShell } from "./workspace-shell"
 export type {
   WorkspaceNavGroup,

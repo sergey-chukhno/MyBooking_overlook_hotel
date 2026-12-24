@@ -33,9 +33,14 @@ public interface EmployeeTaskRepository extends JpaRepository<EmployeeTask, Long
      */
     List<EmployeeTask> findByEmployee(User employee);
     
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
+    Page<EmployeeTask> findAll(Pageable pageable);
+
     /**
      * Find all tasks for a specific employee with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<EmployeeTask> findByEmployee(User employee, Pageable pageable);
     
     /**
@@ -46,6 +51,7 @@ public interface EmployeeTaskRepository extends JpaRepository<EmployeeTask, Long
     /**
      * Find all tasks with a specific status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<EmployeeTask> findByStatus(TaskStatus status, Pageable pageable);
     
     /**
@@ -56,6 +62,7 @@ public interface EmployeeTaskRepository extends JpaRepository<EmployeeTask, Long
     /**
      * Find all tasks for a specific employee with a specific status with pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Page<EmployeeTask> findByEmployeeAndStatus(User employee, TaskStatus status, Pageable pageable);
 
     // ==================== TASK TITLE QUERIES ====================
@@ -134,6 +141,7 @@ public interface EmployeeTaskRepository extends JpaRepository<EmployeeTask, Long
     /**
      * Advanced search with multiple criteria and pagination
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     @Query("SELECT t FROM EmployeeTask t WHERE " +
            "(:employee IS NULL OR t.employee = :employee) AND " +
            "(:status IS NULL OR t.status = :status) AND " +

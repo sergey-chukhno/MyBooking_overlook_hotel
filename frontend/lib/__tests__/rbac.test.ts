@@ -25,6 +25,7 @@ import {
   canViewRooms,
   canViewUsers,
   getDefaultWorkspacePath,
+  getRoleBadgeClass,
   getRoleLabel,
   isClientRole,
   isGlobalScopeRole,
@@ -61,27 +62,41 @@ describe("10-role hospitality RBAC helpers", () => {
     expect(getRoleLabel("AUDITOR")).toBe("Auditor");
     expect(getRoleLabel("CLIENT")).toBe("Client");
     expect(getRoleLabel("GUEST")).toBe("Guest");
+    expect(getRoleBadgeClass("SUPER_ADMIN")).not.toBe(getRoleBadgeClass("AUDITOR"));
+    expect(getRoleBadgeClass("HOUSEKEEPING")).not.toBe(getRoleBadgeClass("FRONT_DESK"));
+    expect(getRoleBadgeClass("PROPERTY_MANAGER")).not.toBe(getRoleBadgeClass("CLIENT"));
+    expect(getRoleBadgeClass("ADMIN")).toBe(getRoleBadgeClass("SUPER_ADMIN"));
+    expect(getRoleBadgeClass("EMPLOYEE")).toBe(getRoleBadgeClass("FRONT_DESK"));
   });
 
   it("enforces console access and default workspace paths across all 10 roles", () => {
-    // Admin console roles
+    // Executive / Management admin console roles
     for (const role of [
       "SUPER_ADMIN",
       "ADMIN",
       "PROPERTY_MANAGER",
       "REVENUE_MANAGER",
       "EVENT_COORDINATOR",
-      "AUDITOR",
     ] as const) {
       expect(canAccessAdminConsole(role)).toBe(true);
       expect(getDefaultWorkspacePath(role)).toBe("/admin");
     }
 
-    // Operational staff roles (employee console only)
-    for (const role of ["HOUSEKEEPING", "MAINTENANCE", "FRONT_DESK", "EMPLOYEE"] as const) {
+    // Compliance Auditor lands on dedicated /admin/audit workspace
+    expect(canAccessAdminConsole("AUDITOR")).toBe(true);
+    expect(getDefaultWorkspacePath("AUDITOR")).toBe("/admin/audit");
+
+    // Operational staff roles land on their purpose-built workspaces
+    for (const role of ["HOUSEKEEPING", "MAINTENANCE"] as const) {
       expect(canAccessAdminConsole(role)).toBe(false);
       expect(canAccessEmployeeConsole(role)).toBe(true);
-      expect(getDefaultWorkspacePath(role)).toBe("/employee/dashboard");
+      expect(getDefaultWorkspacePath(role)).toBe("/employee/housekeeping");
+    }
+
+    for (const role of ["FRONT_DESK", "EMPLOYEE"] as const) {
+      expect(canAccessAdminConsole(role)).toBe(false);
+      expect(canAccessEmployeeConsole(role)).toBe(true);
+      expect(getDefaultWorkspacePath(role)).toBe("/employee/front-desk");
     }
 
     // Auditor is admin read-only console, not employee operational console
@@ -123,7 +138,8 @@ describe("10-role hospitality RBAC helpers", () => {
 
     expect(canViewAnalytics("REVENUE_MANAGER")).toBe(true);
     expect(canManageRooms("REVENUE_MANAGER")).toBe(true);
-    expect(canManageLoyalty("REVENUE_MANAGER")).toBe(true);
+    expect(canManageLoyalty("REVENUE_MANAGER")).toBe(false);
+    expect(canViewLoyalty("REVENUE_MANAGER")).toBe(false);
     expect(canViewReservations("REVENUE_MANAGER")).toBe(true);
     expect(canManageReservations("REVENUE_MANAGER")).toBe(false);
     expect(canViewUsers("REVENUE_MANAGER")).toBe(false);
@@ -158,19 +174,35 @@ describe("10-role hospitality RBAC helpers", () => {
     expect(canManageSettings("AUDITOR")).toBe(false);
   });
 
-  it("grants SUPER_ADMIN and PROPERTY_MANAGER full management capabilities", () => {
-    for (const role of ["SUPER_ADMIN", "ADMIN", "PROPERTY_MANAGER"] as const) {
+  it("grants SUPER_ADMIN full management capabilities and scopes PROPERTY_MANAGER away from global Users & Loyalty", () => {
+    for (const role of ["SUPER_ADMIN", "ADMIN"] as const) {
       expect(canManageProperties(role)).toBe(true);
       expect(canManageUsers(role)).toBe(true);
+      expect(canViewUsers(role)).toBe(true);
       expect(canManageRooms(role)).toBe(true);
       expect(canManageReservations(role)).toBe(true);
       expect(canManageEvents(role)).toBe(true);
       expect(canManageEmployees(role)).toBe(true);
       expect(canManageFeedback(role)).toBe(true);
       expect(canManageLoyalty(role)).toBe(true);
+      expect(canViewLoyalty(role)).toBe(true);
       expect(canViewAnalytics(role)).toBe(true);
       expect(canManageSettings(role)).toBe(true);
     }
+
+    expect(canManageUsers("PROPERTY_MANAGER")).toBe(false);
+    expect(canViewUsers("PROPERTY_MANAGER")).toBe(false);
+    expect(canManageLoyalty("PROPERTY_MANAGER")).toBe(false);
+    expect(canViewLoyalty("PROPERTY_MANAGER")).toBe(false);
+    expect(canManageProperties("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageRooms("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageReservations("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageEvents("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageEmployees("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageFeedback("PROPERTY_MANAGER")).toBe(true);
+    expect(canViewAnalytics("PROPERTY_MANAGER")).toBe(true);
+    expect(canManageSettings("PROPERTY_MANAGER")).toBe(true);
+
     expect(isGlobalScopeRole("SUPER_ADMIN")).toBe(true);
     expect(isGlobalScopeRole("PROPERTY_MANAGER")).toBe(false);
   });

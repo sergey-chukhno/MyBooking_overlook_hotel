@@ -239,30 +239,18 @@ export default function AdminShiftManagement() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => window.location.href = '/admin'}
-            className="flex items-center gap-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </Button>
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">Shift Management</h2>
-            <p className="text-gray-600 mt-1">Schedule and manage employee shifts</p>
-          </div>
+        <div>
+          <h2 className="font-display text-xl font-bold text-foreground">Shift Management</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Schedule and manage employee shifts</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={fetchShifts} disabled={isLoading}>
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
-          <Button onClick={() => setShowCreateDialog(true)} className="flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            Assign Shift
-          </Button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateDialog(true)}
+          className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Assign Shift
+        </button>
       </div>
 
       {/* Error Alert */}
@@ -279,7 +267,7 @@ export default function AdminShiftManagement() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Total Shifts</p>
+                <p className="text-sm font-medium text-muted-foreground">Total Shifts</p>
                 <p className="text-2xl font-bold text-blue-600">{stats.total}</p>
               </div>
               <Calendar className="h-8 w-8 text-blue-600" />
