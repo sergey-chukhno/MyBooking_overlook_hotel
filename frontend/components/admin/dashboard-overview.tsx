@@ -44,12 +44,9 @@ import {
   getEventCategoryBadgeClass,
 } from "@/lib/rbac"
 import {
-  adminApi,
-  apiClient,
-  authApi,
-  feedbackApi,
+  dashboardBffApi,
   type Event,
-  type PaginatedResponse,
+  type Feedback,
   type Reservation,
   type Room,
   type User,
@@ -121,72 +118,39 @@ export function DashboardOverview() {
   const fetchDashboardData = useCallback(async () => {
     setLoading(true)
     setError(null)
-    const failedSources: string[] = []
-    const attemptedSources =
-      Number(allowReservations) +
-      Number(allowRooms) +
-      Number(allowEvents) +
-      Number(allowFeedback) +
-      Number(allowUsers)
 
     try {
-      const [reservationsData, roomsData, eventsData, feedbackData, usersData] = await Promise.all([
-        allowReservations
-          ? apiClient
-              .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=250")
-              .catch(() => {
-                failedSources.push("reservations")
-                return { content: [] as Reservation[] }
-              })
-          : Promise.resolve({ content: [] as Reservation[] }),
-        allowRooms
-          ? apiClient
-              .get<PaginatedResponse<Room>>("/rooms?page=0&size=250")
-              .catch(() => {
-                failedSources.push("rooms")
-                return { content: [] as Room[] }
-              })
-          : Promise.resolve({ content: [] as Room[] }),
-        allowEvents
-          ? adminApi.getAllEvents().catch(() => {
-              failedSources.push("events")
-              return { content: [] as Event[] }
-            })
-          : Promise.resolve({ content: [] as Event[] }),
-        allowFeedback
-          ? feedbackApi.getAllFeedbacks().catch(() => {
-              failedSources.push("feedback")
-              return { content: [] as { replies?: unknown[] }[] }
-            })
-          : Promise.resolve({ content: [] as { replies?: unknown[] }[] }),
-        allowUsers
-          ? authApi.getAllUsers().catch(() => {
-              failedSources.push("users")
-              return [] as User[]
-            })
-          : Promise.resolve([] as User[]),
-      ])
+      const payload = await dashboardBffApi.getAdminDashboard("command")
+      const coreSections = [
+        payload.sections.reservations,
+        payload.sections.rooms,
+        payload.sections.events,
+        payload.sections.feedback,
+        payload.sections.users,
+      ]
+      const attemptedSources = coreSections.filter((s) => s.status !== "skipped").length
+      const failedCount = coreSections.filter((s) => s.status === "error").length
 
-      if (attemptedSources > 0 && failedSources.length === attemptedSources) {
+      if (attemptedSources > 0 && failedCount === attemptedSources) {
         setError("Unable to reach backend dashboard APIs. Check connectivity or role permissions.")
         return
       }
 
-      setReservations(reservationsData?.content ?? [])
-      setRooms(roomsData?.content ?? [])
-      setEvents(eventsData?.content ?? [])
-      setUsers(Array.isArray(usersData) ? usersData : [])
-      const feedbacks = feedbackData?.content ?? []
+      setReservations(payload.data.reservations as unknown as Reservation[])
+      setRooms(payload.data.rooms as unknown as Room[])
+      setEvents(payload.data.events as unknown as Event[])
+      setUsers(payload.data.users as unknown as User[])
+      const feedbacks = payload.data.feedback as unknown as Feedback[]
       setPendingFeedbackCount(
         feedbacks.filter((f) => !f.replies || f.replies.length === 0).length,
       )
-      setFailedSourcesCount(failedSources.length)
+      setFailedSourcesCount(failedCount)
     } catch {
       setError("Failed to load executive dashboard data from backend.")
     } finally {
       setLoading(false)
     }
-  }, [allowEvents, allowFeedback, allowReservations, allowRooms, allowUsers])
+  }, [])
 
   useEffect(() => {
     void fetchDashboardData()

@@ -39,14 +39,10 @@ import {
   getSemanticChartColor,
 } from "@/components/ds"
 import {
-  adminApi,
-  apiClient,
-  feedbackApi,
-  loyaltyApi,
+  dashboardBffApi,
   type Event,
   type Feedback,
   type LoyaltyAccount,
-  type PaginatedResponse,
   type Reservation,
   type Room,
 } from "@/lib/api"
@@ -108,68 +104,35 @@ export function AnalyticsDashboard() {
   const fetchAnalyticsData = useCallback(async () => {
     setLoading(true)
     setError(null)
-    let failures = 0
-    const attemptedSources =
-      Number(allowReservations) +
-      Number(allowRooms) +
-      Number(allowEvents) +
-      Number(allowFeedback) +
-      Number(allowLoyalty)
 
     try {
-      const [resPage, roomsPage, eventsPage, feedbackPage, loyaltyPage] = await Promise.all([
-        allowReservations
-          ? apiClient
-              .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=500")
-              .catch(() => {
-                failures += 1
-                return { content: [] as Reservation[] }
-              })
-          : Promise.resolve({ content: [] as Reservation[] }),
-        allowRooms
-          ? apiClient
-              .get<PaginatedResponse<Room>>("/rooms?page=0&size=500")
-              .catch(() => {
-                failures += 1
-                return { content: [] as Room[] }
-              })
-          : Promise.resolve({ content: [] as Room[] }),
-        allowEvents
-          ? adminApi.getAllEvents().catch(() => {
-              failures += 1
-              return { content: [] as Event[] }
-            })
-          : Promise.resolve({ content: [] as Event[] }),
-        allowFeedback
-          ? feedbackApi.getAllFeedbacks().catch(() => {
-              failures += 1
-              return { content: [] as Feedback[] }
-            })
-          : Promise.resolve({ content: [] as Feedback[] }),
-        allowLoyalty
-          ? loyaltyApi.getAllAccounts().catch(() => {
-              failures += 1
-              return { content: [] as LoyaltyAccount[] }
-            })
-          : Promise.resolve({ content: [] as LoyaltyAccount[] }),
-      ])
+      const payload = await dashboardBffApi.getAdminDashboard("analytics")
+      const coreSections = [
+        payload.sections.reservations,
+        payload.sections.rooms,
+        payload.sections.events,
+        payload.sections.feedback,
+        payload.sections.loyaltyAccounts,
+      ]
+      const attemptedSources = coreSections.filter((s) => s.status !== "skipped").length
+      const failures = coreSections.filter((s) => s.status === "error").length
 
       if (attemptedSources > 0 && failures === attemptedSources) {
         setError("Unable to load analytics datasets from backend.")
         return
       }
 
-      setReservations(resPage?.content ?? [])
-      setRooms(roomsPage?.content ?? [])
-      setEvents(eventsPage?.content ?? [])
-      setFeedbacks(feedbackPage?.content ?? [])
-      setLoyaltyAccounts(loyaltyPage?.content ?? [])
+      setReservations(payload.data.reservations as unknown as Reservation[])
+      setRooms(payload.data.rooms as unknown as Room[])
+      setEvents(payload.data.events as unknown as Event[])
+      setFeedbacks(payload.data.feedback as unknown as Feedback[])
+      setLoyaltyAccounts(payload.data.loyaltyAccounts as unknown as LoyaltyAccount[])
     } catch {
       setError("Failed to compute analytics studio datasets.")
     } finally {
       setLoading(false)
     }
-  }, [allowEvents, allowFeedback, allowLoyalty, allowReservations, allowRooms])
+  }, [])
 
   useEffect(() => {
     void fetchAnalyticsData()

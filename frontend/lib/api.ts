@@ -2,6 +2,11 @@
 import { getCsrfToken, setCsrfToken } from "@/lib/csrf-memory"
 import { getActivePropertyId, setActivePropertyId } from "@/lib/property-memory"
 import type { UserRole } from "@/lib/rbac"
+import type {
+  AdminDashboardPayload,
+  AdminDashboardScope,
+  StaffDashboardPayload,
+} from "@/lib/bff/dashboard-schemas"
 
 export const API_BASE_URL = "/api/bff"
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
@@ -1915,5 +1920,18 @@ export interface PropertySummary {
 export const propertyApi = {
   getProperties: async (): Promise<PropertySummary[]> => {
     return apiClient.get<PropertySummary[]>("/properties")
+  },
+}
+
+// ==================== BFF DASHBOARD COMPOSITION API (P4-W3-T04) ====================
+
+export const dashboardBffApi = {
+  getAdminDashboard: async (
+    scope: AdminDashboardScope = "command",
+  ): Promise<AdminDashboardPayload> => {
+    return apiClient.get<AdminDashboardPayload>(`/dashboard/admin?scope=${scope}`)
+  },
+  getStaffDashboard: async (): Promise<StaffDashboardPayload> => {
+    return apiClient.get<StaffDashboardPayload>("/dashboard/staff")
   },
 }
