@@ -12,11 +12,14 @@ import { usePathname } from "next/navigation"
 function ConditionalNavigation() {
   const pathname = usePathname()
 
-  // Don't show legacy main navigation on admin, employee routes, start page, login, register, and style demo
+  // Don't show legacy main navigation on routes using WorkspaceShell or GuestPortalShell
   if (
     pathname?.startsWith("/employee") ||
     pathname?.startsWith("/admin") ||
     pathname === "/" ||
+    pathname === "/rooms" ||
+    pathname?.startsWith("/rooms/") ||
+    pathname === "/events" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/style-demo"

@@ -26,19 +26,19 @@ public class EventController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<EventResponseDto>> getAllEvents(Pageable pageable) {
         return ResponseEntity.ok(eventService.getAllEventsAsDto(pageable));
     }
 
     @GetMapping("/{eventPublicId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<EventResponseDto> getEventByPublicId(@PathVariable UUID eventPublicId) {
         return ResponseEntity.ok(eventService.getEventByPublicIdAsDto(eventPublicId));
     }
 
     @GetMapping("/search")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<EventResponseDto>> searchEvents(
             @ModelAttribute EventSearchCriteriaDto criteria,
             Pageable pageable) {
@@ -46,13 +46,13 @@ public class EventController {
     }
 
     @GetMapping("/upcoming")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<EventResponseDto>> getUpcomingEvents(Pageable pageable) {
         return ResponseEntity.ok(eventService.getUpcomingEventsAsDto(pageable));
     }
 
     @GetMapping("/by-type/{eventType}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<EventResponseDto>> getEventsByType(
             @PathVariable EventType eventType,
             Pageable pageable) {
@@ -60,7 +60,7 @@ public class EventController {
     }
 
     @GetMapping("/by-installation/{installationPublicId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<EventResponseDto>> getEventsByInstallation(
             @PathVariable UUID installationPublicId,
             Pageable pageable) {

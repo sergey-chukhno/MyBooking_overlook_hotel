@@ -41,7 +41,7 @@ public class RoomController {
     // ========== CLIENT & ADMIN ENDPOINTS ==========
 
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<Page<RoomResponseDto>> getRooms(
             @RequestParam(required = false) RoomType roomType,
             @RequestParam(required = false) Integer minCapacity,
@@ -67,14 +67,14 @@ public class RoomController {
     }
 
     @GetMapping("/{roomPublicId}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<RoomResponseDto> getRoomByPublicId(@PathVariable UUID roomPublicId) {
         Room room = roomService.getRoomByPublicId(roomPublicId);
         return ResponseEntity.ok(RoomResponseDto.from(room));
     }
 
     @GetMapping("/{roomPublicId}/availability")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<AvailabilityResponse> getRoomAvailability(
             @PathVariable UUID roomPublicId,
             @RequestParam(required = false) LocalDate checkIn,

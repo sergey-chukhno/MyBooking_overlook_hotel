@@ -144,7 +144,23 @@ class SecurityIntegrationTest {
         @Test
         @DisplayName("Unauthenticated request to method-protected endpoint returns 401")
         void unauthenticatedRequestToMethodProtectedEndpoint_ShouldReturn401() throws Exception {
+            mockMvc.perform(get("/api/rooms/employee/search"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Anonymous GUEST can read public room, event, and installation catalogs while mutations stay 401")
+        void anonymousPublicCatalogReadsAllowed_WhileMutationsRejected() throws Exception {
             mockMvc.perform(get("/api/rooms"))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get("/api/events"))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get("/api/installations"))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(post("/api/rooms")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"number\":\"999\",\"roomType\":\"SINGLE\",\"price\":100,\"currency\":\"USD\",\"capacity\":1}"))
                     .andExpect(status().isUnauthorized());
         }
 
