@@ -1,363 +1,627 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { Suspense, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
+import {
+  ArrowLeft,
+  BedDouble,
+  CalendarDays,
+  CheckCircle2,
+  Gift,
+  Lock,
+  Sparkles,
+  Users,
+  XCircle,
+} from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import { Calendar } from "@/components/ui/calendar"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { Users, Wifi, Monitor, Coffee, ArrowLeft, MapPin, Star, ChevronLeft, ChevronRight } from "lucide-react"
-import { Navigation } from "@/components/navigation"
+import { Separator } from "@/components/ui/separator"
+import { GuestPortalShell, StatusBadge } from "@/components/ds"
+import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
+import { useAuth } from "@/components/auth-provider"
+import {
+  API_ENDPOINTS,
+  apiClient,
+  loyaltyApi,
+  reservationApi,
+  type LoyaltyAccount,
+  type Room,
+} from "@/lib/api"
+import { getSuiteImage } from "@/lib/hotel-media"
 
-interface Room {
-  id: string
-  name: string
-  capacity: number
-  floor: number
-  amenities: string[]
-  isAvailable: boolean
-  nextAvailable?: string
-  images: string[]
-  description: string
-  detailedDescription: string
-  pricePerHour: number
-  rating: number
-  reviews: number
+const MAX_REDEEM_POINTS_PER_TX = 10_000
+const POINT_DOLLAR_VALUE = 0.01 // Matches LoyaltyService.calculatePointsDiscountAmount
+
+function formatMoney(amount: number, currency?: string): string {
+  const code = currency || "USD"
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(amount)
+  } catch {
+    return `${amount.toFixed(2)} ${code}`
+  }
+}
+
+function formatShortDate(iso: string): string {
+  if (!iso) return ""
+  const parsed = new Date(`${iso}T00:00:00`)
+  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+}
+
+function RoomDetailsContent() {
+  const params = useParams<{ id: string }>()
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const { isAuthenticated } = useAuth()
+  const roomPublicId = params?.id ?? ""
+
+  const [room, setRoom] = useState<Room | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const todayIso = useMemo(() => new Date().toISOString().split("T")[0], [])
+  const [checkIn, setCheckIn] = useState(() => searchParams.get("checkIn") ?? "")
+  const [checkOut, setCheckOut] = useState(() => searchParams.get("checkOut") ?? "")
+  const [guests, setGuests] = useState(() => Number(searchParams.get("guests")) || 1)
+  const [pointsToUse, setPointsToUse] = useState(0)
+  const [loyaltyAccount, setLoyaltyAccount] = useState<LoyaltyAccount | null>(null)
+  const [availability, setAvailability] = useState<{
+    checked: boolean
+    available: boolean
+    checking: boolean
+  }>({ checked: false, available: true, checking: false })
+  const [submitting, setSubmitting] = useState(false)
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
+
+  const hasValidDateRange = Boolean(checkIn && checkOut && checkOut > checkIn)
+
+  useEffect(() => {
+    let active = true
+    if (!roomPublicId) return
+    setLoading(true)
+    setError(null)
+    apiClient
+      .get<Room>(API_ENDPOINTS.ROOMS.GET(roomPublicId))
+      .then((data) => {
+        if (active) {
+          setRoom(data)
+          setGuests((prev) => Math.min(Math.max(prev, 1), data.capacity))
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRoom(null)
+          setError("This suite could not be found or is no longer available.")
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [roomPublicId])
+
+  useEffect(() => {
+    let active = true
+    if (!isAuthenticated) return
+    loyaltyApi
+      .getAccount()
+      .then((account) => {
+        if (active) setLoyaltyAccount(account)
+      })
+      .catch(() => {
+        if (active) setLoyaltyAccount(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated])
+
+  // Check live availability strictly when the user has selected a valid date range
+  useEffect(() => {
+    let active = true
+    if (!room || !hasValidDateRange) {
+      setAvailability({ checked: false, available: true, checking: false })
+      return
+    }
+    setAvailability((prev) => ({ ...prev, checking: true }))
+    apiClient
+      .get<{ available?: boolean }>(
+        `${API_ENDPOINTS.ROOMS.AVAILABILITY(room.publicId)}?checkIn=${encodeURIComponent(checkIn)}&checkOut=${encodeURIComponent(checkOut)}`,
+      )
+      .then((res) => {
+        if (active) {
+          setAvailability({
+            checked: true,
+            available: res.available !== false,
+            checking: false,
+          })
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAvailability({ checked: false, available: true, checking: false })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [room, checkIn, checkOut, hasValidDateRange])
+
+  const pricing = useMemo(() => {
+    if (!room || !hasValidDateRange) {
+      return { nights: 0, subtotal: 0, discount: 0, total: 0, maxPoints: 0 }
+    }
+    const start = new Date(`${checkIn}T00:00:00`)
+    const end = new Date(`${checkOut}T00:00:00`)
+    const nights = Math.max(0, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)))
+    const subtotal = nights * room.price
+    const maxPoints = loyaltyAccount
+      ? Math.min(
+          Math.max(0, loyaltyAccount.balance),
+          MAX_REDEEM_POINTS_PER_TX,
+          Math.floor(subtotal / POINT_DOLLAR_VALUE),
+        )
+      : 0
+    const clampedPoints = Math.min(Math.max(0, pointsToUse), maxPoints)
+    const discount = clampedPoints * POINT_DOLLAR_VALUE
+    return {
+      nights,
+      subtotal,
+      discount,
+      total: Math.max(0, subtotal - discount),
+      maxPoints,
+    }
+  }, [room, checkIn, checkOut, hasValidDateRange, loyaltyAccount, pointsToUse])
+
+  const returnToPath = useMemo(() => {
+    if (!room) return "/rooms"
+    const qs = new URLSearchParams()
+    if (hasValidDateRange) {
+      qs.set("checkIn", checkIn)
+      qs.set("checkOut", checkOut)
+    }
+    if (guests > 1) qs.set("guests", String(guests))
+    const query = qs.toString()
+    return query ? `/rooms/${room.publicId}?${query}` : `/rooms/${room.publicId}`
+  }, [room, hasValidDateRange, checkIn, checkOut, guests])
+
+  const handleDesktopReserve = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!room || !isAuthenticated || submitting) return
+    if (!hasValidDateRange || pricing.nights < 1) {
+      toast.error("Please select valid check-in and check-out dates.")
+      return
+    }
+    if (!availability.available) {
+      toast.error("Selected dates are not available for this suite.")
+      return
+    }
+    setSubmitting(true)
+    try {
+      await reservationApi.createReservation({
+        roomPublicId: room.publicId,
+        checkIn,
+        checkOut,
+        numberOfGuests: guests,
+        pointsUsed: Math.min(Math.max(0, pointsToUse), pricing.maxPoints),
+        currency: room.currency || "USD",
+      })
+      toast.success(`Suite ${room.number} reserved successfully.`)
+      router.push("/my-reservations")
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to complete reservation."
+      toast.error(message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const suiteTitle = room
+    ? room.roomType === "DELUXE" || room.roomType === "FAMILY"
+      ? `Suite ${room.number} · ${room.roomType}`
+      : `Room ${room.number} · ${room.roomType}`
+    : ""
+
+  const equipmentList = useMemo(() => {
+    if (!room?.equipment) return []
+    return room.equipment
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }, [room])
+
+  const dateRangeLabel = hasValidDateRange
+    ? `${formatShortDate(checkIn)} – ${formatShortDate(checkOut)}`
+    : ""
+
+  const isUnavailableForDates =
+    hasValidDateRange && availability.checked && !availability.checking && !availability.available
+
+  const alternativeSuitesHref = hasValidDateRange
+    ? `/rooms?checkIn=${encodeURIComponent(checkIn)}&checkOut=${encodeURIComponent(checkOut)}${guests > 1 ? `&guests=${guests}` : ""}`
+    : "/rooms"
+
+  return (
+    <GuestPortalShell>
+      <div className="space-y-6 pb-24 lg:pb-0">
+        <Button asChild variant="ghost" size="sm" className="rounded-xl -ml-2">
+          <Link href="/rooms">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Suites
+          </Link>
+        </Button>
+
+        {loading && (
+          <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8">
+            <div className="ds-3d-card h-96 rounded-[24px] animate-pulse bg-muted/60" />
+            <div className="ds-3d-card h-96 rounded-[24px] animate-pulse bg-muted/60" />
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="ds-3d-card rounded-[24px] p-12 text-center space-y-4">
+            <BedDouble className="h-10 w-10 mx-auto text-muted-foreground" />
+            <h1 className="font-display text-2xl font-bold text-foreground">Suite Unavailable</h1>
+            <p className="text-sm text-muted-foreground">{error}</p>
+            <Button asChild className="rounded-xl ds-3d-copper-btn border-0">
+              <Link href="/rooms">Browse Available Suites</Link>
+            </Button>
+          </div>
+        )}
+
+        {!loading && room && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8 items-start">
+              {/* Left Column — Editorial Photography & Suite Details */}
+              <div className="space-y-6">
+                <div className="overflow-hidden rounded-[24px] border border-border/80 bg-muted aspect-[16/10] shadow-[0_20px_50px_-24px_rgba(15,23,42,0.28)]">
+                  <img
+                    src={getSuiteImage(room.roomType)}
+                    alt={suiteTitle}
+                    fetchPriority="high"
+                    width={1200}
+                    height={750}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+
+                <div className="ds-3d-card rounded-[24px] p-6 space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
+                        {suiteTitle}
+                      </h1>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                          <Users className="h-3.5 w-3.5" />
+                          Up to {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono font-semibold tabular-nums text-foreground">
+                          {formatMoney(room.price, room.currency)} / night
+                        </span>
+                      </div>
+                    </div>
+                    {room.status === "OUT_OF_SERVICE" ? (
+                      <StatusBadge status="OUT_OF_SERVICE" />
+                    ) : availability.checked && !availability.checking && hasValidDateRange ? (
+                      <span
+                        className={`shrink-0 inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
+                          availability.available
+                            ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
+                        {availability.available
+                          ? `Available · ${dateRangeLabel}`
+                          : `Unavailable · ${dateRangeLabel}`}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {room.description && (
+                    <>
+                      <Separator />
+                      <div className="space-y-2">
+                        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Suite Overview
+                        </h2>
+                        <p className="text-sm leading-relaxed text-foreground/90">
+                          {room.description}
+                        </p>
+                      </div>
+                    </>
+                  )}
+
+                  {equipmentList.length > 0 && (
+                    <>
+                      <Separator />
+                      <div className="space-y-3">
+                        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Suite Features
+                        </h2>
+                        <div className="flex flex-wrap gap-2">
+                          {equipmentList.map((item) => (
+                            <span
+                              key={item}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-foreground"
+                            >
+                              <Sparkles className="h-3 w-3 text-[var(--accent-copper)]" />
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column — Desktop Live Reservation Card (Guests & Clients) */}
+              <div className="hidden lg:block sticky top-24">
+                <div className="ds-3d-card rounded-[24px] p-6 space-y-5">
+                  <div className="flex items-baseline justify-between">
+                    <h2 className="font-display text-xl font-bold text-foreground">
+                      Reserve This Suite
+                    </h2>
+                    <span className="font-mono text-lg font-bold tabular-nums text-foreground">
+                      {formatMoney(room.price, room.currency)}
+                      <span className="font-sans text-xs font-normal text-muted-foreground"> / night</span>
+                    </span>
+                  </div>
+
+                  {room.status === "OUT_OF_SERVICE" ? (
+                    <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+                      This suite is currently out of service and cannot be booked.
+                    </div>
+                  ) : (
+                    <form onSubmit={handleDesktopReserve} className="space-y-4">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="detail-checkin" className="text-xs text-muted-foreground flex items-center gap-1">
+                            <CalendarDays className="h-3.5 w-3.5" />
+                            Check-in
+                          </Label>
+                          <Input
+                            id="detail-checkin"
+                            type="date"
+                            min={todayIso}
+                            value={checkIn}
+                            onChange={(e) => setCheckIn(e.target.value)}
+                            className="rounded-xl font-mono text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="detail-checkout" className="text-xs text-muted-foreground flex items-center gap-1">
+                            <CalendarDays className="h-3.5 w-3.5" />
+                            Check-out
+                          </Label>
+                          <Input
+                            id="detail-checkout"
+                            type="date"
+                            min={checkIn || todayIso}
+                            value={checkOut}
+                            onChange={(e) => setCheckOut(e.target.value)}
+                            className="rounded-xl font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {!hasValidDateRange && (
+                        <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                          Select check-in and check-out dates to check live availability and calculate your stay total.
+                        </p>
+                      )}
+
+                      {hasValidDateRange && availability.checked && !availability.checking && (
+                        <div
+                          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                            availability.available
+                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {availability.available ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Available for {dateRangeLabel}</span>
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="h-3.5 w-3.5 shrink-0" />
+                              <span>Unavailable for {dateRangeLabel} — choose other dates</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="detail-guests" className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5" />
+                          Guests
+                        </Label>
+                        <Input
+                          id="detail-guests"
+                          type="number"
+                          min={1}
+                          max={room.capacity}
+                          value={guests}
+                          onChange={(e) =>
+                            setGuests(Math.min(Math.max(Number(e.target.value) || 1, 1), room.capacity))
+                          }
+                          className="rounded-xl font-mono tabular-nums"
+                        />
+                      </div>
+
+                      {isAuthenticated && !isUnavailableForDates && loyaltyAccount && loyaltyAccount.balance > 0 && pricing.maxPoints > 0 && (
+                        <div className="space-y-2 rounded-2xl border border-[var(--accent-copper)]/25 bg-[var(--accent-copper)]/5 p-3.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                              <Gift className="h-3.5 w-3.5 text-[var(--accent-copper)]" />
+                              Redeem Loyalty Points
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums text-[var(--accent-copper)]">
+                              {loyaltyAccount.balance.toLocaleString()} pts
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="range"
+                              min={0}
+                              max={pricing.maxPoints}
+                              step={1}
+                              value={Math.min(pointsToUse, pricing.maxPoints)}
+                              onChange={(e) => setPointsToUse(Number(e.target.value))}
+                              aria-label="Redeem loyalty points"
+                              className="flex-1 accent-[var(--accent-copper)]"
+                            />
+                            <span className="w-16 text-right font-mono text-xs font-semibold tabular-nums">
+                              {Math.min(pointsToUse, pricing.maxPoints)} pts
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {hasValidDateRange && !isUnavailableForDates && (
+                        <div className="rounded-2xl border border-border bg-muted/40 p-4 space-y-2 text-sm">
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>
+                              {pricing.nights} {pricing.nights === 1 ? "night" : "nights"} ×{" "}
+                              {formatMoney(room.price, room.currency)}
+                            </span>
+                            <span className="font-mono tabular-nums text-foreground">
+                              {formatMoney(pricing.subtotal, room.currency)}
+                            </span>
+                          </div>
+                          {pricing.discount > 0 && (
+                            <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                              <span>Loyalty discount</span>
+                              <span className="font-mono tabular-nums">
+                                -{formatMoney(pricing.discount, room.currency)}
+                              </span>
+                            </div>
+                          )}
+                          <Separator />
+                          <div className="flex justify-between items-baseline">
+                            <span className="font-semibold text-foreground">Estimated Total</span>
+                            <span className="font-mono text-lg font-bold tabular-nums text-foreground">
+                              {formatMoney(pricing.total, room.currency)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {isUnavailableForDates ? (
+                        <Button asChild variant="outline" className="w-full h-11 rounded-xl font-semibold">
+                          <Link href={alternativeSuitesHref}>
+                            Browse Available Suites for These Dates
+                          </Link>
+                        </Button>
+                      ) : isAuthenticated ? (
+                        <>
+                          <Button
+                            type="submit"
+                            disabled={submitting || !hasValidDateRange || !availability.available}
+                            className="w-full h-11 rounded-xl ds-3d-copper-btn border-0 font-semibold"
+                          >
+                            {submitting ? "Confirming..." : "Confirm Reservation"}
+                          </Button>
+                          <p className="text-center text-[11px] text-muted-foreground">
+                            Instant confirmation · Free cancellation before check-in
+                          </p>
+                        </>
+                      ) : (
+                        <div className="space-y-2.5 pt-1">
+                          <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                            <Lock className="h-3.5 w-3.5 text-[var(--accent-copper)] shrink-0 mt-0.5" />
+                            <span>
+                              Sign in with your guest account to complete your reservation and earn or redeem loyalty points.
+                            </span>
+                          </div>
+                          <Button asChild className="w-full h-11 rounded-xl ds-3d-copper-btn border-0 font-semibold">
+                            <Link href={`/login?returnTo=${encodeURIComponent(returnToPath)}`}>
+                              Sign In to Reserve
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" className="w-full rounded-xl">
+                            <Link href="/register">Create Account</Link>
+                          </Button>
+                        </div>
+                      )}
+                    </form>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Sticky Booking Bar above Bottom Tabs */}
+            {room.status !== "OUT_OF_SERVICE" && (
+              <div className="lg:hidden fixed bottom-16 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur-xl px-4 py-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-lg font-bold tabular-nums text-foreground">
+                      {formatMoney(room.price, room.currency)}
+                      <span className="font-sans text-xs font-normal text-muted-foreground"> / night</span>
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isUnavailableForDates
+                        ? "Unavailable for selected dates"
+                        : hasValidDateRange
+                          ? `${pricing.nights} ${pricing.nights === 1 ? "night" : "nights"} · ${formatMoney(pricing.total, room.currency)}`
+                          : "Select dates for availability"}
+                    </p>
+                  </div>
+                  {isUnavailableForDates ? (
+                    <Button asChild variant="outline" className="rounded-xl px-5 font-semibold">
+                      <Link href={alternativeSuitesHref}>Other Suites</Link>
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() => setMobileSheetOpen(true)}
+                      className="rounded-xl px-6 ds-3d-copper-btn border-0 font-semibold"
+                    >
+                      Reserve
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <SuiteBookingSheet
+              open={mobileSheetOpen}
+              onOpenChange={setMobileSheetOpen}
+              room={room}
+              initialCheckIn={checkIn || undefined}
+              initialCheckOut={checkOut || undefined}
+              initialGuests={guests}
+            />
+          </>
+        )}
+      </div>
+    </GuestPortalShell>
+  )
 }
 
 export default function RoomDetailsPage() {
-  const params = useParams()
-  const router = useRouter()
-  const [room, setRoom] = useState<Room | null>(null)
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
-  const [selectedTime, setSelectedTime] = useState("")
-  const [duration, setDuration] = useState("")
-  const [meetingTitle, setMeetingTitle] = useState("")
-  const [meetingDescription, setMeetingDescription] = useState("")
-  const [currentImageIndex, setCurrentImageIndex] = useState(0)
-
-  // Mock room data - replace with API call
-  useEffect(() => {
-    const mockRoom: Room = {
-      id: params.id as string,
-      name: "Executive Boardroom",
-      capacity: 20,
-      floor: 3,
-      amenities: ["Large Display", "Video Conference", "Coffee Machine", "WiFi", "Whiteboard", "Sound System"],
-      isAvailable: true,
-      images: [
-        "/executive-boardroom.png",
-        "/modern-conference-room.png",
-        "/creative-workspace.png",
-        "/modern-training-room.png",
-      ],
-      description: "Premium boardroom for executive meetings and important presentations",
-      detailedDescription:
-        "This spacious executive boardroom features a stunning city view and is equipped with state-of-the-art technology. Perfect for board meetings, client presentations, and important business discussions. The room includes a large conference table that seats up to 20 people comfortably, with ergonomic chairs and professional lighting.",
-      pricePerHour: 75,
-      rating: 4.8,
-      reviews: 124,
-    }
-    setRoom(mockRoom)
-  }, [params.id])
-
-  const getAmenityIcon = (amenity: string) => {
-    switch (amenity.toLowerCase()) {
-      case "wifi":
-        return <Wifi className="h-4 w-4" />
-      case "projector":
-      case "tv screen":
-      case "large display":
-        return <Monitor className="h-4 w-4" />
-      case "coffee machine":
-        return <Coffee className="h-4 w-4" />
-      default:
-        return null
-    }
-  }
-
-  const timeSlots = [
-    "09:00",
-    "09:30",
-    "10:00",
-    "10:30",
-    "11:00",
-    "11:30",
-    "12:00",
-    "12:30",
-    "13:00",
-    "13:30",
-    "14:00",
-    "14:30",
-    "15:00",
-    "15:30",
-    "16:00",
-    "16:30",
-    "17:00",
-    "17:30",
-  ]
-
-  const durations = ["30 min", "1 hour", "1.5 hours", "2 hours", "3 hours", "4 hours"]
-
-  const handleBooking = () => {
-    // Handle booking logic here
-    console.log("Booking:", { selectedDate, selectedTime, duration, meetingTitle, meetingDescription })
-    router.push("/my-reservations")
-  }
-
-  const nextImage = () => {
-    if (room) {
-      setCurrentImageIndex((prev) => (prev + 1) % room.images.length)
-    }
-  }
-
-  const prevImage = () => {
-    if (room) {
-      setCurrentImageIndex((prev) => (prev - 1 + room.images.length) % room.images.length)
-    }
-  }
-
-  if (!room) {
-    return <div>Loading...</div>
-  }
-
   return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
-
-      <div className="container mx-auto px-4 py-8">
-        {/* Back Button */}
-        <Button variant="ghost" onClick={() => router.back()} className="mb-6 flex items-center space-x-2">
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Rooms</span>
-        </Button>
-
-        <div className="grid lg:grid-cols-2 gap-8">
-          {/* Left Column - Images and Details */}
-          <div className="space-y-6">
-            {/* Image Gallery */}
-            <div className="relative">
-              <div className="aspect-video rounded-lg overflow-hidden bg-muted">
-                <img
-                  src={room.images[currentImageIndex] || "/placeholder.svg"}
-                  alt={room.name}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {room.images.length > 1 && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-white/80 hover:bg-white"
-                    onClick={prevImage}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-white/80 hover:bg-white"
-                    onClick={nextImage}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-
-                  {/* Image indicators */}
-                  <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
-                    {room.images.map((_, index) => (
-                      <button
-                        key={index}
-                        className={`w-2 h-2 rounded-full ${index === currentImageIndex ? "bg-white" : "bg-white/50"}`}
-                        onClick={() => setCurrentImageIndex(index)}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Room Details */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-2xl">{room.name}</CardTitle>
-                    <CardDescription className="flex items-center space-x-4 mt-2">
-                      <span className="flex items-center">
-                        <MapPin className="h-4 w-4 mr-1" />
-                        Floor {room.floor}
-                      </span>
-                      <span className="flex items-center">
-                        <Users className="h-4 w-4 mr-1" />
-                        Up to {room.capacity} people
-                      </span>
-                      <span className="flex items-center">
-                        <Star className="h-4 w-4 mr-1 text-yellow-500" />
-                        {room.rating} ({room.reviews} reviews)
-                      </span>
-                    </CardDescription>
-                  </div>
-                  <Badge variant={room.isAvailable ? "default" : "secondary"}>
-                    {room.isAvailable ? "Available" : "Occupied"}
-                  </Badge>
-                </div>
-              </CardHeader>
-
-              <CardContent className="space-y-4">
-                <div>
-                  <h3 className="font-semibold mb-2">Description</h3>
-                  <p className="text-muted-foreground">{room.detailedDescription}</p>
-                </div>
-
-                <Separator />
-
-                <div>
-                  <h3 className="font-semibold mb-3">Amenities</h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    {room.amenities.map((amenity) => (
-                      <div key={amenity} className="flex items-center space-x-2">
-                        {getAmenityIcon(amenity)}
-                        <span className="text-sm">{amenity}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <Separator />
-
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-semibold">${room.pricePerHour}/hour</span>
-                  <span className="text-sm text-muted-foreground">Professional rate</span>
-                </div>
-              </CardContent>
-            </Card>
+    <Suspense
+      fallback={
+        <GuestPortalShell>
+          <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8">
+            <div className="ds-3d-card h-96 rounded-[24px] animate-pulse bg-muted/60" />
+            <div className="ds-3d-card h-96 rounded-[24px] animate-pulse bg-muted/60" />
           </div>
-
-          {/* Right Column - Booking Form */}
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Book This Room</CardTitle>
-                <CardDescription>Select your preferred date and time</CardDescription>
-              </CardHeader>
-
-              <CardContent className="space-y-6">
-                {/* Date Selection */}
-                <div>
-                  <Label className="text-sm font-medium">Select Date</Label>
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    onSelect={setSelectedDate}
-                    disabled={(date) => date < new Date()}
-                    className="rounded-md border mt-2"
-                  />
-                </div>
-
-                {/* Time and Duration */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="time">Start Time</Label>
-                    <Select value={selectedTime} onValueChange={setSelectedTime}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select time" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {timeSlots.map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {time}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="duration">Duration</Label>
-                    <Select value={duration} onValueChange={setDuration}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Duration" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {durations.map((dur) => (
-                          <SelectItem key={dur} value={dur}>
-                            {dur}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                {/* Meeting Details */}
-                <div>
-                  <Label htmlFor="title">Meeting Title</Label>
-                  <Input
-                    id="title"
-                    placeholder="Enter meeting title"
-                    value={meetingTitle}
-                    onChange={(e) => setMeetingTitle(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="description">Description (Optional)</Label>
-                  <Textarea
-                    id="description"
-                    placeholder="Meeting agenda or additional notes"
-                    value={meetingDescription}
-                    onChange={(e) => setMeetingDescription(e.target.value)}
-                    rows={3}
-                  />
-                </div>
-
-                {/* Booking Summary */}
-                {selectedDate && selectedTime && duration && (
-                  <div className="bg-muted p-4 rounded-lg">
-                    <h4 className="font-medium mb-2">Booking Summary</h4>
-                    <div className="space-y-1 text-sm text-muted-foreground">
-                      <div className="flex justify-between">
-                        <span>Date:</span>
-                        <span>{selectedDate.toLocaleDateString()}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Time:</span>
-                        <span>
-                          {selectedTime} ({duration})
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Room:</span>
-                        <span>{room.name}</span>
-                      </div>
-                      <Separator className="my-2" />
-                      <div className="flex justify-between font-medium text-foreground">
-                        <span>Total:</span>
-                        <span>${room.pricePerHour * (duration === "30 min" ? 0.5 : Number.parseInt(duration))}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <Button
-                  className="w-full"
-                  onClick={handleBooking}
-                  disabled={!selectedDate || !selectedTime || !duration || !meetingTitle}
-                >
-                  Book Room
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </div>
-    </div>
+        </GuestPortalShell>
+      }
+    >
+      <RoomDetailsContent />
+    </Suspense>
   )
 }

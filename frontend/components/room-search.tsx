@@ -1,576 +1,554 @@
 "use client"
 
-import { useState, useEffect } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { 
-  Building2, 
-  Search, 
-  Filter, 
-  Calendar,
-  Users,
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import {
+  BedDouble,
+  CalendarDays,
   DollarSign,
-  Bed,
-  Star,
-  Wifi,
-  Car,
-  Coffee,
-  CreditCard,
-  CheckCircle,
-  XCircle
-} from 'lucide-react'
-import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
-import { apiClient, API_ENDPOINTS, Room } from '@/lib/api'
-import { EnhancedRoomBookingModal } from './enhanced-room-booking-modal'
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { toast } from "sonner"
+import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
+import { API_ENDPOINTS, apiClient, type PaginatedResponse, type Room } from "@/lib/api"
+import { getSuiteImage } from "@/lib/hotel-media"
+import { cn } from "@/lib/utils"
 
-// Helper function to get placeholder image based on room type - 4 UNIQUE HIGH-QUALITY HOTEL ROOM IMAGES
-const getPlaceholderImage = (roomType: string): string => {
-  const images = {
-    SINGLE: 'https://images.pexels.com/photos/271624/pexels-photo-271624.jpeg?w=600&h=400&fit=crop&auto=format&q=95', // Modern single room
-    DOUBLE: 'https://images.pexels.com/photos/271743/pexels-photo-271743.jpeg?w=600&h=400&fit=crop&auto=format&q=95', // Elegant double room
-    DELUXE: 'https://images.pexels.com/photos/279746/pexels-photo-279746.jpeg?w=600&h=400&fit=crop&auto=format&q=95', // Luxury deluxe suite
-    FAMILY: 'https://images.pexels.com/photos/210265/pexels-photo-210265.jpeg?w=600&h=400&fit=crop&auto=format&q=95'  // Spacious family room
+const SUITE_TYPE_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "SINGLE", label: "Single" },
+  { value: "DOUBLE", label: "Double" },
+  { value: "DELUXE", label: "Deluxe" },
+  { value: "FAMILY", label: "Family" },
+] as const
+
+function formatNightlyRate(price: number, currency?: string): string {
+  const code = currency || "USD"
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 0,
+    }).format(price)
+  } catch {
+    return `${price} ${code}`
   }
-  return images[roomType as keyof typeof images] || images.SINGLE
 }
 
-interface RoomSearchProps {
-  onRoomSelect?: (room: Room) => void
+function suiteTitle(room: Room): string {
+  return room.roomType === "DELUXE" || room.roomType === "FAMILY"
+    ? `Suite ${room.number} · ${room.roomType}`
+    : `Room ${room.number} · ${room.roomType}`
 }
 
-export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
+export function RoomSearch() {
+  const searchParams = useSearchParams()
+
   const [rooms, setRooms] = useState<Room[]>([])
-  const [loading, setLoading] = useState(false)
-  const [searchParams, setSearchParams] = useState({
-    checkIn: '',
-    checkOut: '',
-    guests: 1,
-    roomType: 'all',
-    maxPrice: ''
-  })
-  
-  // Booking state
-  const [showBookingForm, setShowBookingForm] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false)
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
-  const [booking, setBooking] = useState(false)
-  const [bookingData, setBookingData] = useState({
-    checkIn: '',
-    checkOut: '',
-    numberOfGuests: 1,
-    pointsUsed: 0
+  const [appliedDates, setAppliedDates] = useState<{ checkIn: string; checkOut: string } | null>(null)
+
+  const [filters, setFilters] = useState({
+    checkIn: searchParams.get("checkIn") ?? "",
+    checkOut: searchParams.get("checkOut") ?? "",
+    guests: Number(searchParams.get("guests")) || 1,
+    roomType: searchParams.get("roomType") ?? "all",
+    maxPrice: searchParams.get("maxPrice") ?? "",
   })
 
-  // Fetch all available rooms on component mount
-  useEffect(() => {
-    fetchAllRooms()
+  const fetchRooms = useCallback(async (activeFilters: typeof filters) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const hasBothDates = Boolean(activeFilters.checkIn && activeFilters.checkOut)
+      const validDates = hasBothDates && activeFilters.checkOut > activeFilters.checkIn
+      if (hasBothDates && !validDates) {
+        toast.error("Check-out date must be after check-in date.")
+        setAppliedDates(null)
+        setLoading(false)
+        return
+      }
+      if ((activeFilters.checkIn && !activeFilters.checkOut) || (!activeFilters.checkIn && activeFilters.checkOut)) {
+        toast.info("Select both check-in and check-out dates to check live availability.")
+      }
+
+      const qs = new URLSearchParams()
+      if (validDates) {
+        qs.set("checkIn", activeFilters.checkIn)
+        qs.set("checkOut", activeFilters.checkOut)
+      }
+      if (activeFilters.guests > 1) {
+        qs.set("minCapacity", String(activeFilters.guests))
+      }
+      if (activeFilters.roomType && activeFilters.roomType !== "all") {
+        qs.set("roomType", activeFilters.roomType)
+      }
+      if (activeFilters.maxPrice) {
+        qs.set("maxPrice", activeFilters.maxPrice)
+      }
+      qs.set("size", "50")
+
+      const endpoint = qs.toString()
+        ? `${API_ENDPOINTS.ROOMS.SEARCH}?${qs.toString()}`
+        : API_ENDPOINTS.ROOMS.SEARCH
+      const response = await apiClient.get<PaginatedResponse<Room> | Room[]>(endpoint)
+      const list = Array.isArray(response) ? response : response.content ?? []
+
+      let available = list.filter((room) => room.status !== "OUT_OF_SERVICE")
+      if (activeFilters.maxPrice) {
+        const max = Number.parseFloat(activeFilters.maxPrice)
+        if (Number.isFinite(max)) {
+          available = available.filter((room) => room.price <= max)
+        }
+      }
+      if (activeFilters.roomType !== "all") {
+        available = available.filter((room) => room.roomType === activeFilters.roomType)
+      }
+      if (activeFilters.guests > 1) {
+        available = available.filter((room) => room.capacity >= activeFilters.guests)
+      }
+      setRooms(available)
+      setAppliedDates(validDates ? { checkIn: activeFilters.checkIn, checkOut: activeFilters.checkOut } : null)
+    } catch (err) {
+      console.error("Failed to fetch rooms:", err)
+      setError("Unable to load suites from the hotel catalog right now.")
+      setRooms([])
+      setAppliedDates(null)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  // Check if a room is available for specific dates
-  const isRoomAvailableForDates = async (roomId: number, checkIn: string, checkOut: string): Promise<boolean> => {
-    try {
-      // Use the backend availability check endpoint
-      const response = await apiClient.get<any>(`/rooms/${roomId}/availability?checkIn=${checkIn}&checkOut=${checkOut}`)
-      return response.available || false
-    } catch (error) {
-      console.error('Failed to check room availability:', error)
-      return true // Default to available if check fails
+  useEffect(() => {
+    void fetchRooms(filters)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchRooms])
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    setFilterDrawerOpen(false)
+    void fetchRooms(filters)
+  }
+
+  const handleTypePillClick = (value: string) => {
+    const next = { ...filters, roomType: value }
+    setFilters(next)
+    void fetchRooms(next)
+  }
+
+  const handleReset = () => {
+    const cleared = {
+      checkIn: "",
+      checkOut: "",
+      guests: 1,
+      roomType: "all",
+      maxPrice: "",
     }
-  }
-
-  const fetchAllRooms = async () => {
-    try {
-      setLoading(true)
-      
-      // If dates are provided, use the search endpoint with availability checking
-      if (searchParams.checkIn && searchParams.checkOut) {
-        await handleSearch()
-        return
-      }
-      
-      const response = await apiClient.get<any>(API_ENDPOINTS.ROOMS.SEARCH)
-      
-      // Handle paginated response from Spring Boot
-      const roomsData = response.content || response
-      const allRooms = Array.isArray(roomsData) ? roomsData : []
-      
-      // Filter out OUT_OF_SERVICE rooms for client interface - clients should only see bookable rooms
-      // NOTE: We don't filter by OCCUPIED status here because rooms can be available for different dates
-      let availableRooms = allRooms.filter((room: Room) => room.status !== 'OUT_OF_SERVICE')
-      
-      // Apply additional client-side filtering
-      if (searchParams.maxPrice) {
-        const maxPrice = parseFloat(searchParams.maxPrice)
-        availableRooms = availableRooms.filter((room: Room) => room.price <= maxPrice)
-      }
-      
-      if (searchParams.roomType !== 'all') {
-        availableRooms = availableRooms.filter((room: Room) => room.roomType === searchParams.roomType)
-      }
-      
-      if (searchParams.guests > 1) {
-        availableRooms = availableRooms.filter((room: Room) => room.capacity >= searchParams.guests)
-      }
-      
-      setRooms(availableRooms)
-    } catch (error) {
-      console.error('Failed to fetch rooms:', error)
-      setRooms([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Booking functions
-  const handleBookRoom = (room: Room) => {
-    setSelectedRoom(room)
-    setBookingData({
-      checkIn: searchParams.checkIn || '',
-      checkOut: searchParams.checkOut || '',
-      numberOfGuests: searchParams.guests,
-      pointsUsed: 0
-    })
-    setShowBookingForm(true)
-  }
-
-  const handleBookingSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (booking || !selectedRoom) return
-
-    try {
-      setBooking(true)
-      
-      // Create reservation request
-      const reservationData = {
-        roomPublicId: selectedRoom.publicId ?? selectedRoom.id,
-        checkIn: bookingData.checkIn,
-        checkOut: bookingData.checkOut,
-        numberOfGuests: bookingData.numberOfGuests,
-        pointsUsed: bookingData.pointsUsed || 0,
-        currency: selectedRoom.currency
-      }
-
-      // Submit booking
-      await apiClient.post(API_ENDPOINTS.CLIENT_RESERVATIONS.CREATE, reservationData)
-      
-      // Success
-      alert(`Booking confirmed! You have successfully booked ${selectedRoom.number} for ${bookingData.numberOfGuests} guests.`)
-      
-      // Reset form and close modal
-      setShowBookingForm(false)
-      setSelectedRoom(null)
-      setBookingData({
-        checkIn: '',
-        checkOut: '',
-        numberOfGuests: 1,
-        pointsUsed: 0
-      })
-      
-      // Refresh rooms to update availability
-      fetchAllRooms()
-      
-    } catch (error: any) {
-      console.error('Failed to book room:', error)
-      const errorMessage = error?.response?.data?.message || error?.message || 'Unknown error'
-      alert(`Failed to book room: ${errorMessage}`)
-    } finally {
-      setBooking(false)
-    }
-  }
-
-  const handleBookingChange = (field: string, value: string | number) => {
-    setBookingData(prev => ({
-      ...prev,
-      [field]: value
-    }))
-  }
-
-  // Calculate total price for booking
-  const calculateTotalPrice = () => {
-    if (!selectedRoom || !bookingData.checkIn || !bookingData.checkOut) {
-      return { nights: 0, subtotal: 0, tax: 0, total: 0 }
-    }
-
-    const checkIn = new Date(bookingData.checkIn)
-    const checkOut = new Date(bookingData.checkOut)
-    const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24))
-    
-    const subtotal = nights * selectedRoom.price
-    const tax = subtotal * 0.1 // 10% tax
-    const total = subtotal + tax
-
-    return { nights, subtotal, tax, total }
-  }
-
-  const handleSearch = async () => {
-    try {
-      setLoading(true)
-      
-      // If no dates provided, show all available rooms
-      if (!searchParams.checkIn || !searchParams.checkOut) {
-        await fetchAllRooms()
-        return
-      }
-
-      // Build query parameters
-      const queryParams = new URLSearchParams()
-      queryParams.append('checkIn', searchParams.checkIn)
-      queryParams.append('checkOut', searchParams.checkOut)
-      queryParams.append('minCapacity', searchParams.guests.toString())
-      if (searchParams.roomType !== 'all') {
-        queryParams.append('roomType', searchParams.roomType)
-      }
-      if (searchParams.maxPrice) {
-        queryParams.append('maxPrice', searchParams.maxPrice)
-      }
-
-      const response = await apiClient.get<any>(`${API_ENDPOINTS.ROOMS.SEARCH}?${queryParams.toString()}`)
-      
-      // Handle paginated response from Spring Boot
-      const roomsData = response.content || response
-      const allRooms = Array.isArray(roomsData) ? roomsData : []
-      
-      // Filter out OUT_OF_SERVICE rooms for client interface - clients should only see bookable rooms
-      // NOTE: We don't filter by OCCUPIED status here because rooms can be available for different dates
-      let availableRooms = allRooms.filter((room: Room) => room.status !== 'OUT_OF_SERVICE')
-      
-      // Apply additional client-side filtering
-      if (searchParams.maxPrice) {
-        const maxPrice = parseFloat(searchParams.maxPrice)
-        availableRooms = availableRooms.filter((room: Room) => room.price <= maxPrice)
-      }
-      
-      if (searchParams.roomType !== 'all') {
-        availableRooms = availableRooms.filter((room: Room) => room.roomType === searchParams.roomType)
-      }
-      
-      if (searchParams.guests > 1) {
-        availableRooms = availableRooms.filter((room: Room) => room.capacity >= searchParams.guests)
-      }
-      
-      setRooms(availableRooms)
-    } catch (error) {
-      console.error('Failed to search rooms:', error)
-      setRooms([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const getRoomTypeIcon = (type: string) => {
-    switch (type) {
-      case 'SINGLE':
-        return '🛏️'
-      case 'DOUBLE':
-        return '🛏️🛏️'
-      case 'DELUXE':
-        return '👑'
-      case 'FAMILY':
-        return '👨‍👩‍👧‍👦'
-      default:
-        return '🏨'
-    }
-  }
-
-  const getRoomTypeName = (type: string) => {
-    switch (type) {
-      case 'SINGLE':
-        return 'Single Room'
-      case 'DOUBLE':
-        return 'Double Room'
-      case 'DELUXE':
-        return 'Deluxe Suite'
-      case 'FAMILY':
-        return 'Family Room'
-      default:
-        return 'Standard Room'
-    }
-  }
-
-  const getEquipmentIcons = (equipment: string) => {
-    const icons = []
-    if (equipment?.includes('WiFi')) icons.push(<Wifi key="wifi" className="h-4 w-4" />)
-    if (equipment?.includes('TV')) icons.push(<Star key="tv" className="h-4 w-4" />)
-    if (equipment?.includes('Parking')) icons.push(<Car key="parking" className="h-4 w-4" />)
-    if (equipment?.includes('Coffee')) icons.push(<Coffee key="coffee" className="h-4 w-4" />)
-    return icons
+    setFilters(cleared)
+    setFilterDrawerOpen(false)
+    void fetchRooms(cleared)
   }
 
   return (
-    <div className="space-y-6">
-      {/* Search Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Search className="h-5 w-5" />
-            <span>Find Your Perfect Room</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">Check-in Date</label>
+    <div className="space-y-6 sm:space-y-8">
+      {/* Desktop Recessed 5-Field Floating Search Pill */}
+      <form
+        onSubmit={handleSubmit}
+        className="hidden md:block ds-3d-card rounded-full p-2.5"
+      >
+        <div className="grid grid-cols-[1fr_1fr_0.7fr_0.85fr_0.75fr_auto] gap-2 items-center">
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="search-checkin" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Check-in
+              </label>
               <Input
+                id="search-checkin"
                 type="date"
-                value={searchParams.checkIn}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, checkIn: e.target.value }))}
-                min={new Date().toISOString().split('T')[0]}
+                value={filters.checkIn}
+                onChange={(e) => setFilters((prev) => ({ ...prev, checkIn: e.target.value }))}
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Check-out Date</label>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="search-checkout" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Check-out
+              </label>
               <Input
+                id="search-checkout"
                 type="date"
-                value={searchParams.checkOut}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, checkOut: e.target.value }))}
-                min={searchParams.checkIn || new Date().toISOString().split('T')[0]}
+                value={filters.checkOut}
+                min={filters.checkIn || undefined}
+                onChange={(e) => setFilters((prev) => ({ ...prev, checkOut: e.target.value }))}
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Guests</label>
-              <select
-                value={searchParams.guests}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, guests: parseInt(e.target.value) }))}
-                className="w-full px-3 py-2 border border-border rounded-md bg-background text-foreground"
+          </div>
+
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="search-guests" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Guests
+              </label>
+              <Select
+                value={String(filters.guests)}
+                onValueChange={(val) => setFilters((prev) => ({ ...prev, guests: Number(val) }))}
               >
-                {[1, 2, 3, 4, 5, 6].map(num => (
-                  <option key={num} value={num}>{num} guest{num > 1 ? 's' : ''}</option>
-                ))}
-              </select>
+                <SelectTrigger id="search-guests" className="h-5 border-0 bg-transparent p-0 font-mono text-xs shadow-none focus:ring-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1</SelectItem>
+                  <SelectItem value="2">2</SelectItem>
+                  <SelectItem value="3">3</SelectItem>
+                  <SelectItem value="4">4</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Room Type</label>
-              <select
-                value={searchParams.roomType}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, roomType: e.target.value }))}
-                className="w-full px-3 py-2 border border-border rounded-md bg-background text-foreground"
-              >
-                <option value="all">All Types</option>
-                <option value="SINGLE">Single</option>
-                <option value="DOUBLE">Double</option>
-                <option value="DELUXE">Deluxe</option>
-                <option value="FAMILY">Family</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Max Price</label>
+          </div>
+
+          <div className="rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <label htmlFor="search-type" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              Suite Type
+            </label>
+            <Select
+              value={filters.roomType}
+              onValueChange={(val) => setFilters((prev) => ({ ...prev, roomType: val }))}
+            >
+              <SelectTrigger id="search-type" className="h-5 border-0 bg-transparent p-0 text-xs font-medium shadow-none focus:ring-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="SINGLE">Single</SelectItem>
+                <SelectItem value="DOUBLE">Double</SelectItem>
+                <SelectItem value="DELUXE">Deluxe</SelectItem>
+                <SelectItem value="FAMILY">Family</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <DollarSign className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="search-max-price" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Max Price
+              </label>
               <Input
+                id="search-max-price"
                 type="number"
-                placeholder="No limit"
-                value={searchParams.maxPrice}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, maxPrice: e.target.value }))}
+                min={0}
+                placeholder="Any"
+                value={filters.maxPrice}
+                onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
           </div>
-          <div className="mt-4">
-            <Button onClick={handleSearch} disabled={loading} className="w-full md:w-auto">
-              {loading ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  Searching...
-                </>
-              ) : (
-                <>
-                  <Search className="h-4 w-4 mr-2" />
-                  {searchParams.checkIn && searchParams.checkOut ? 'Search Rooms' : 'Show All Rooms'}
-                </>
-              )}
+
+          <Button
+            type="submit"
+            disabled={loading}
+            className="h-11 rounded-full px-5 ds-3d-copper-btn border-0 font-semibold text-sm shrink-0"
+          >
+            <Search className="h-4 w-4 mr-2" />
+            Search Suites
+          </Button>
+        </div>
+      </form>
+
+      {/* Mobile Horizontal Type Pills + Vaul Filter Drawer */}
+      <div className="flex md:hidden items-center gap-2">
+        <div className="flex-1 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {SUITE_TYPE_OPTIONS.map((opt) => {
+            const active = filters.roomType === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => handleTypePillClick(opt.value)}
+                className={cn(
+                  "shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors border",
+                  active
+                    ? "bg-foreground text-background border-foreground"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground",
+                )}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <Drawer open={filterDrawerOpen} onOpenChange={setFilterDrawerOpen}>
+          <DrawerTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Open suite filters"
+              className="shrink-0 h-9 w-9 rounded-full"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Search Results */}
-      {(rooms || []).length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-semibold">
-                Available Rooms ({(rooms || []).length})
-              </h2>
-              {searchParams.checkIn && searchParams.checkOut && (
-                <p className="text-sm text-muted-foreground">
-                  Available from {new Date(searchParams.checkIn).toLocaleDateString()} to {new Date(searchParams.checkOut).toLocaleDateString()}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center space-x-2">
-              <Filter className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Filter results</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {rooms.map((room) => (
-              <Card key={room.publicId ?? room.id} className={COMPONENT_TEMPLATES.cardHover}>
-                {/* Room Image */}
-                <div className="relative h-48 w-full overflow-hidden rounded-t-lg bg-muted">
-                  <img
-                    src={getPlaceholderImage(room.roomType)}
-                    alt={`Room ${room.number}`}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    onError={(e) => {
-                      // Reliable Pexels fallback images for each room type - ALL UNIQUE
-                      const fallbacks = {
-                        SINGLE: [
-                          'https://images.pexels.com/photos/164595/pexels-photo-164595.jpeg?w=600&h=400&fit=crop&auto=format&q=95',
-                          'https://images.pexels.com/photos/90317/pexels-photo-90317.jpeg?w=600&h=400&fit=crop&auto=format&q=95'
-                        ],
-                        DOUBLE: [
-                          'https://images.pexels.com/photos/279746/pexels-photo-279746.jpeg?w=600&h=400&fit=crop&auto=format&q=95',
-                          'https://images.pexels.com/photos/237371/pexels-photo-237371.jpeg?w=600&h=400&fit=crop&auto=format&q=95'
-                        ],
-                        DELUXE: [
-                          'https://images.pexels.com/photos/271618/pexels-photo-271618.jpeg?w=600&h=400&fit=crop&auto=format&q=95',
-                          'https://images.pexels.com/photos/276671/pexels-photo-276671.jpeg?w=600&h=400&fit=crop&auto=format&q=95'
-                        ],
-                        FAMILY: [
-                          'https://images.pexels.com/photos/276724/pexels-photo-276724.jpeg?w=600&h=400&fit=crop&auto=format&q=95',
-                          'https://images.pexels.com/photos/271816/pexels-photo-271816.jpeg?w=600&h=400&fit=crop&auto=format&q=95'
-                        ]
-                      }
-                      
-                      const roomTypeFallbacks = fallbacks[room.roomType as keyof typeof fallbacks] || fallbacks.SINGLE
-                      const currentSrc = e.currentTarget.src
-                      const fallbackIndex = roomTypeFallbacks.findIndex(fallback => fallback !== currentSrc)
-                      
-                      if (fallbackIndex !== -1) {
-                        e.currentTarget.src = roomTypeFallbacks[fallbackIndex]
-                      } else {
-                        e.currentTarget.style.display = 'none'
-                      }
-                    }}
+          </DrawerTrigger>
+          <DrawerContent className="px-4 pb-8 pt-2">
+            <DrawerHeader className="px-0 text-left">
+              <DrawerTitle className="font-display text-xl font-bold">Filter Suites</DrawerTitle>
+              <DrawerDescription>Choose your dates, party size, and budget</DrawerDescription>
+            </DrawerHeader>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-checkin" className="text-xs text-muted-foreground">Check-in</Label>
+                  <Input
+                    id="m-checkin"
+                    type="date"
+                    value={filters.checkIn}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, checkIn: e.target.value }))}
+                    className="rounded-xl font-mono text-xs"
                   />
-                  <div className="absolute top-2 right-2">
-                    <Badge variant="default">
-                      Available
-                    </Badge>
-                  </div>
                 </div>
-                <CardHeader className="pb-3">
-                  <div className="flex items-center space-x-3">
-                    <div className="text-2xl">{getRoomTypeIcon(room.roomType)}</div>
-                    <div>
-                      <CardTitle className="text-lg">Room {room.number}</CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        {getRoomTypeName(room.roomType)}
-                      </p>
-                      {/* Room availability status indicator */}
-                      <div className="flex items-center space-x-2 mt-1">
-                        {room.status === 'OCCUPIED' ? (
-                          <span className="text-xs bg-orange-100 text-orange-800 px-2 py-1 rounded-full">
-                            Currently Occupied
-                          </span>
-                        ) : room.status === 'OUT_OF_SERVICE' ? (
-                          <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full">
-                            Out of Service
-                          </span>
-                        ) : (
-                          <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                            Available
-                          </span>
-                        )}
-                        {room.status === 'OCCUPIED' && (
-                          <span className="text-xs text-muted-foreground">
-                            (Available for other dates)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Price per night:</span>
-                      <span className="text-xl font-bold text-primary">
-                        ${room.price} {room.currency}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Users className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{room.capacity} guest{room.capacity > 1 ? 's' : ''}</span>
-                    </div>
-                    {room.description && (
-                      <p className="text-sm text-muted-foreground">
-                        {room.description}
-                      </p>
-                    )}
-                    {room.equipment && (
-                      <div className="flex items-center space-x-2">
-                        <span className="text-sm text-muted-foreground">Amenities:</span>
-                        <div className="flex space-x-1">
-                          {getEquipmentIcons(room.equipment)}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-4">
-                    {room.status === 'OUT_OF_SERVICE' ? (
-                      <Button 
-                        className="w-full"
-                        disabled
-                        variant="outline"
-                      >
-                        <XCircle className="h-4 w-4 mr-2" />
-                        Out of Service
-                      </Button>
-                    ) : (
-                      <Button 
-                        className="w-full"
-                        onClick={() => handleBookRoom(room)}
-                      >
-                        <CreditCard className="h-4 w-4 mr-2" />
-                        {room.status === 'OCCUPIED' ? 'Check Availability' : 'Book Now'}
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-checkout" className="text-xs text-muted-foreground">Check-out</Label>
+                  <Input
+                    id="m-checkout"
+                    type="date"
+                    value={filters.checkOut}
+                    min={filters.checkIn || undefined}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, checkOut: e.target.value }))}
+                    className="rounded-xl font-mono text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-guests" className="text-xs text-muted-foreground">Guests</Label>
+                  <Select
+                    value={String(filters.guests)}
+                    onValueChange={(val) => setFilters((prev) => ({ ...prev, guests: Number(val) }))}
+                  >
+                    <SelectTrigger id="m-guests" className="rounded-xl">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1 Guest</SelectItem>
+                      <SelectItem value="2">2 Guests</SelectItem>
+                      <SelectItem value="3">3 Guests</SelectItem>
+                      <SelectItem value="4">4 Guests</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-price" className="text-xs text-muted-foreground">Max Price / Night</Label>
+                  <Input
+                    id="m-price"
+                    type="number"
+                    min={0}
+                    placeholder="Any"
+                    value={filters.maxPrice}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
+                    className="rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2.5 pt-2">
+                <Button type="button" variant="outline" onClick={handleReset} className="flex-1 rounded-xl">
+                  Reset
+                </Button>
+                <Button type="submit" className="flex-1 rounded-xl ds-3d-copper-btn border-0 font-semibold">
+                  Apply Filters
+                </Button>
+              </div>
+            </form>
+          </DrawerContent>
+        </Drawer>
+      </div>
+
+      {/* Results Header */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span className="font-mono tabular-nums">
+          {loading
+            ? "Loading suites..."
+            : appliedDates
+              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} – ${appliedDates.checkOut}`
+              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} · Select dates for live availability`}
+        </span>
+        {(filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1) && (
+          <button
+            type="button"
+            onClick={handleReset}
+            className="font-medium text-[var(--accent-copper)] hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {/* Error State */}
+      {error && (
+        <div className="ds-3d-card rounded-[22px] p-8 text-center space-y-3">
+          <p className="font-display text-lg font-semibold text-foreground">{error}</p>
+          <Button variant="outline" size="sm" onClick={() => void fetchRooms(filters)} className="rounded-xl">
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Retry
+          </Button>
         </div>
       )}
 
-      {/* No Results */}
-      {(rooms || []).length === 0 && !loading && (
-        <Card>
-          <CardContent className="text-center py-8">
-            <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">No rooms available</h3>
-            <p className="text-muted-foreground">
-              {searchParams.checkIn && searchParams.checkOut 
-                ? 'Try adjusting your search criteria or dates'
-                : 'Select check-in and check-out dates to see room availability'
-              }
-            </p>
-            {!searchParams.checkIn || !searchParams.checkOut ? (
-              <p className="text-sm text-muted-foreground mt-2">
-                💡 Tip: Select dates to check real-time availability and avoid booking conflicts
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
+      {/* Loading Skeletons */}
+      {loading && !error && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="ds-3d-card h-48 rounded-[22px] animate-pulse bg-muted/60" />
+          ))}
+        </div>
       )}
 
-      {/* Enhanced Booking Modal with Loyalty Integration */}
-      {showBookingForm && selectedRoom && (
-        <EnhancedRoomBookingModal
-          isOpen={showBookingForm}
-          onClose={() => {
-            setShowBookingForm(false)
-            setSelectedRoom(null)
+      {/* Empty State */}
+      {!loading && !error && rooms.length === 0 && (
+        <div className="ds-3d-card rounded-[22px] p-12 text-center space-y-3">
+          <BedDouble className="h-10 w-10 mx-auto text-muted-foreground" />
+          <h3 className="font-display text-xl font-semibold text-foreground">
+            No matching suites found
+          </h3>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto">
+            Try different dates, fewer guests, or clear your price filter to see all available rooms.
+          </p>
+          <Button variant="outline" size="sm" onClick={handleReset} className="rounded-xl">
+            Show All Suites
+          </Button>
+        </div>
+      )}
+
+      {/* Variant L1 2×2 Editorial Suite Grid */}
+      {!loading && !error && rooms.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {rooms.map((room) => {
+            const detailParams = new URLSearchParams()
+            if (appliedDates) {
+              detailParams.set("checkIn", appliedDates.checkIn)
+              detailParams.set("checkOut", appliedDates.checkOut)
+            }
+            if (filters.guests > 1) {
+              detailParams.set("guests", String(filters.guests))
+            }
+            const detailQuery = detailParams.toString()
+            const detailHref = detailQuery
+              ? `/rooms/${room.publicId}?${detailQuery}`
+              : `/rooms/${room.publicId}`
+            return (
+            <article
+              key={room.publicId}
+              className="ds-3d-card rounded-[22px] p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4 transition-transform duration-200 hover:-translate-y-0.5"
+            >
+              <Link
+                href={detailHref}
+                className="block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
+              >
+                <img
+                  src={getSuiteImage(room.roomType)}
+                  alt={suiteTitle(room)}
+                  loading="lazy"
+                  width={600}
+                  height={450}
+                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                />
+              </Link>
+
+              <div className="flex flex-1 flex-col justify-between gap-4 min-w-0">
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      href={detailHref}
+                      className="font-display text-lg font-bold tracking-tight text-foreground hover:text-[var(--accent-copper)] transition-colors truncate"
+                    >
+                      {suiteTitle(room)}
+                    </Link>
+                    {appliedDates && (
+                      <span className="shrink-0 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                        Available for dates
+                      </span>
+                    )}
+                  </div>
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Users className="h-3.5 w-3.5" />
+                    {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
+                  </p>
+                  {room.description && (
+                    <p className="text-xs text-muted-foreground line-clamp-2">
+                      {room.description}
+                    </p>
+                  )}
+                  <p className="font-mono text-xl font-bold tabular-nums text-foreground pt-0.5">
+                    {formatNightlyRate(room.price, room.currency)}
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      {" "}
+                      / night
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Button
+                    size="sm"
+                    onClick={() => setSelectedRoom(room)}
+                    className="flex-1 rounded-xl ds-3d-copper-btn border-0 font-semibold"
+                  >
+                    Book Suite
+                  </Button>
+                  <Button asChild size="sm" variant="outline" className="flex-1 rounded-xl">
+                    <Link href={detailHref}>View Suite</Link>
+                  </Button>
+                </div>
+              </div>
+            </article>
+            )
+          })}
+        </div>
+      )}
+
+      {selectedRoom && (
+        <SuiteBookingSheet
+          open={Boolean(selectedRoom)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRoom(null)
           }}
           room={selectedRoom}
-          checkIn={bookingData.checkIn}
-          checkOut={bookingData.checkOut}
-          numberOfGuests={bookingData.numberOfGuests}
-          onBookingSuccess={() => {
-            // Refresh rooms to update availability
-            fetchAllRooms()
-          }}
+          initialCheckIn={filters.checkIn || undefined}
+          initialCheckOut={filters.checkOut || undefined}
+          initialGuests={filters.guests}
+          onBookingSuccess={() => void fetchRooms(filters)}
         />
       )}
     </div>

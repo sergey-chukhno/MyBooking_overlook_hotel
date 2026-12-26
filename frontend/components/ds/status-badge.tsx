@@ -50,8 +50,12 @@ const STATUS_REGISTRY: Record<string, { label: string; tone: StatusTone }> = {
   // Compliance, audit & loyalty ledger
   VERIFIED: { label: "Verified", tone: "emerald" },
   READ_ONLY: { label: "Read-Only", tone: "gold" },
+  EARN: { label: "Earned", tone: "emerald" },
   EARNED: { label: "Earned", tone: "emerald" },
+  REDEEM: { label: "Redeemed", tone: "violet" },
   REDEEMED: { label: "Redeemed", tone: "violet" },
+  REFUND: { label: "Refunded", tone: "sky" },
+  REFUNDED: { label: "Refunded", tone: "sky" },
   CLAWBACK: { label: "Clawback", tone: "rose" },
 }
 

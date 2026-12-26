@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="96" fill="#090B10"/>
+  <path d="M128 384V192L204 134V384H128Z" fill="url(#ovA)" fill-opacity="0.92"/>
+  <path d="M220 384V104L292 148V384H220Z" fill="url(#ovB)"/>
+  <path d="M308 384V204L384 162V384H308Z" fill="url(#ovA)" fill-opacity="0.72"/>
+  <defs>
+    <linearGradient id="ovA" x1="128" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F0A45D"/>
+      <stop offset="1" stop-color="#C9732B"/>
+    </linearGradient>
+    <linearGradient id="ovB" x1="220" y1="104" x2="292" y2="384" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F6B97A"/>
+      <stop offset="1" stop-color="#B8621E"/>
+    </linearGradient>
+  </defs>
+</svg>

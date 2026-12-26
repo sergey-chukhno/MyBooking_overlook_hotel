@@ -1,0 +1,32 @@
+{
+  "name": "MyBooking Overlook",
+  "short_name": "Overlook",
+  "description": "Luxury alpine suites, curated experiences, and guest stays.",
+  "start_url": "/rooms",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#eff1f5",
+  "theme_color": "#c9732b",
+  "categories": ["travel", "hospitality", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

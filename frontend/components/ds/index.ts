@@ -36,3 +36,6 @@ export type {
   WorkspaceNavItem,
   WorkspaceShellProps,
 } from "./workspace-shell"
+
+export { GuestPortalShell } from "./guest-portal-shell"
+export type { GuestPortalShellProps } from "./guest-portal-shell"
