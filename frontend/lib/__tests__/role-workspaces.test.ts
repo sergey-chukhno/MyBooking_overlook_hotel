@@ -38,6 +38,7 @@ describe("P4-W3-T03 Purpose-Built Role Workspaces Contracts", () => {
     expect(source).toContain("<ProtectedRoute")
     expect(source).toContain("<AdminLayout")
     expect(source).toContain("activePropertyPublicId")
+    expect(source).toContain('dashboardBffApi.getAdminDashboard("audit")')
     expect(source).toContain("EnterpriseDataTable")
     expect(source).toContain("BentoKpiCard")
 
@@ -45,43 +46,49 @@ describe("P4-W3-T03 Purpose-Built Role Workspaces Contracts", () => {
     expect(source).not.toMatch(/apiClient\.(post|put|patch|delete)\s*\(/i)
   })
 
-  it("wires Housekeeping & Engineering Board (/employee/housekeeping) to real room search & status APIs", () => {
+  it("wires Housekeeping & Engineering Board (/employee/housekeeping) to BFF composition and real room status mutations", () => {
     const source = readFrontendFile("app/employee/housekeeping/page.tsx")
+    const composer = readFrontendFile("lib/bff/dashboard-composer.ts")
     expect(source).toContain("<ProtectedRoute")
     expect(source).toContain("<StaffWorkspaceShell")
     expect(source).toContain("activePropertyPublicId")
-    expect(source).toContain("/rooms/employee/search")
+    expect(source).toContain("dashboardBffApi.getStaffDashboard()")
     expect(source).toContain("/rooms/employee/${roomPublicId}/status")
     expect(source).toContain("FloorRoomGrid")
     expect(source).toContain("EnterpriseDataTable")
+    expect(composer).toContain("/api/rooms/employee/search")
   })
 
-  it("wires Front Desk Workspace (/employee/front-desk) to real employee reservation & room APIs", () => {
+  it("wires Front Desk Workspace (/employee/front-desk) to BFF composition and real room transition mutations", () => {
     const source = readFrontendFile("app/employee/front-desk/page.tsx")
+    const composer = readFrontendFile("lib/bff/dashboard-composer.ts")
     expect(source).toContain("<ProtectedRoute")
     expect(source).toContain("<StaffWorkspaceShell")
     expect(source).toContain("activePropertyPublicId")
-    expect(source).toContain("/employee/reservations/search")
-    expect(source).toContain("/rooms/employee/search")
+    expect(source).toContain("dashboardBffApi.getStaffDashboard()")
     expect(source).toContain("/rooms/employee/${roomPublicId}/status")
     expect(source).toContain("Check In")
     expect(source).toContain("Check Out")
     expect(source).toContain("<ShiftCalendar")
     expect(source).toContain("FloorRoomGrid")
     expect(source).toContain("EnterpriseDataTable")
+    expect(composer).toContain("/api/employee/reservations/search")
   })
 
-  it("migrates Executive Admin Command Deck (/admin) and AdminLayout onto DS-001 WorkspaceShell", () => {
+  it("migrates Executive Admin Command Deck (/admin) and Analytics Studio to single round-trip BFF composition", () => {
     const adminLayout = readFrontendFile("components/admin/admin-layout.tsx")
     const overview = readFrontendFile("components/admin/dashboard-overview.tsx")
+    const analytics = readFrontendFile("components/admin/analytics-dashboard.tsx")
     const adminPage = readFrontendFile("app/admin/page.tsx")
 
     expect(adminLayout).toContain("WorkspaceShell")
     expect(adminLayout).toContain("/admin/audit")
     expect(overview).toContain("activePropertyPublicId")
+    expect(overview).toContain('dashboardBffApi.getAdminDashboard("command")')
     expect(overview).toContain("BentoKpiCard")
     expect(overview).toContain("FloorRoomGrid")
     expect(overview).toContain("EnterpriseDataTable")
+    expect(analytics).toContain('dashboardBffApi.getAdminDashboard("analytics")')
     expect(adminPage).toContain('router.replace("/admin/audit")')
   })
 
@@ -120,10 +127,12 @@ describe("P4-W3-T03 Purpose-Built Role Workspaces Contracts", () => {
     const employeesHub = readFrontendFile("app/admin/employees/page.tsx")
     const announcementsPanel = readFrontendFile("components/admin/announcements-panel.tsx")
     const adminLayout = readFrontendFile("components/admin/admin-layout.tsx")
+    const composer = readFrontendFile("lib/bff/dashboard-composer.ts")
 
-    expect(housekeeping).toContain("employeeApi.getTasks")
-    expect(housekeeping).toContain("employeeApi.getShifts")
-    expect(housekeeping).toContain("employeeApi.getLeaveRequests")
+    expect(housekeeping).toContain("dashboardBffApi.getStaffDashboard()")
+    expect(composer).toContain("/api/employee/tasks")
+    expect(composer).toContain("/api/employee/shifts")
+    expect(composer).toContain("/api/employee/leave-requests")
     expect(housekeeping).toContain("employeeApi.updateTask")
     expect(housekeeping).toContain("<ShiftCalendar")
     expect(leavePage).toContain("<StaffWorkspaceShell")

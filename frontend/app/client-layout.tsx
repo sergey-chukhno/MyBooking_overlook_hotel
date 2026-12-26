@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-import { Analytics } from "@vercel/analytics/next"
 import { ThemeProvider } from "next-themes"
 import { Toaster } from "sonner"
 import { AuthProvider } from "@/components/auth-provider"
@@ -54,7 +53,6 @@ export function ClientLayout({
             <Toaster position="bottom-right" richColors closeButton />
           </LocaleProvider>
         </ThemeProvider>
-        <Analytics />
       </body>
     </html>
   )

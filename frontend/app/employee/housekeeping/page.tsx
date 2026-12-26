@@ -28,14 +28,13 @@ import { ShiftCalendar } from "@/components/employee/shift-calendar"
 import { StaffWorkspaceShell } from "@/components/employee/staff-workspace-shell"
 import { ProtectedRoute } from "@/components/protected-route"
 import {
-  announcementApi,
   apiClient,
+  dashboardBffApi,
   employeeApi,
   type Announcement,
   type EmployeeLeaveRequest,
   type EmployeeShift,
   type EmployeeTask,
-  type PaginatedResponse,
   type Room,
 } from "@/lib/api"
 import { useLocale } from "@/lib/i18n"
@@ -102,50 +101,37 @@ export default function HousekeepingWorkspacePage() {
   const fetchBoardData = useCallback(async () => {
     setLoading(true)
     setError(null)
-    let failures = 0
     try {
-      const [tasksPage, shiftsPage, leavesPage, roomsPage, announcementsPage] = await Promise.all([
-        employeeApi.getTasks().catch(() => {
-          failures += 1
-          return { content: [] as EmployeeTask[] }
-        }),
-        employeeApi.getShifts().catch(() => {
-          failures += 1
-          return { content: [] as EmployeeShift[] }
-        }),
-        employeeApi.getLeaveRequests().catch(() => ({ content: [] as EmployeeLeaveRequest[] })),
-        apiClient
-          .get<PaginatedResponse<Room>>("/rooms/employee/search?page=0&size=250")
-          .catch(() => {
-            failures += 1
-            return { content: [] as Room[] }
-          }),
-        announcementApi
-          .getVisibleAnnouncements(0, 4)
-          .catch(() => ({ content: [] as Announcement[] })),
-      ])
+      const payload = await dashboardBffApi.getStaffDashboard()
+      const coreSections = [
+        payload.sections.tasks,
+        payload.sections.shifts,
+        payload.sections.rooms,
+      ]
+      const attempted = coreSections.filter((s) => s.status !== "skipped").length
+      const failures = coreSections.filter((s) => s.status === "error").length
 
-      if (failures === 3) {
+      if (attempted > 0 && failures === attempted) {
         setError("Failed to load shift tasks, schedule, and room readiness from backend.")
         return
       }
 
-      const loadedRooms = roomsPage?.content ?? []
+      const loadedRooms = payload.data.rooms as unknown as Room[]
       const firstReportable = loadedRooms.find((r) => r.status !== "OCCUPIED")
-      setTasks(tasksPage?.content ?? [])
-      setShifts(shiftsPage?.content ?? [])
-      setLeaveRequests(leavesPage?.content ?? [])
+      setTasks(payload.data.tasks as unknown as EmployeeTask[])
+      setShifts(payload.data.shifts as unknown as EmployeeShift[])
+      setLeaveRequests(payload.data.leaveRequests as unknown as EmployeeLeaveRequest[])
       setRooms(loadedRooms)
-      setAnnouncements(announcementsPage?.content ?? [])
-      if (firstReportable && !issueRoomId) {
-        setIssueRoomId(firstReportable.publicId)
+      setAnnouncements(payload.data.announcements as unknown as Announcement[])
+      if (firstReportable) {
+        setIssueRoomId((prev) => prev || firstReportable.publicId)
       }
     } catch {
       setError("Failed to synchronize housekeeping shift workspace.")
     } finally {
       setLoading(false)
     }
-  }, [issueRoomId])
+  }, [])
 
   useEffect(() => {
     void fetchBoardData()

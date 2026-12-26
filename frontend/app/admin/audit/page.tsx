@@ -43,12 +43,9 @@ import {
 } from "@/components/ds"
 import { ProtectedRoute } from "@/components/protected-route"
 import {
-  apiClient,
-  authApi,
-  loyaltyApi,
+  dashboardBffApi,
   type LoyaltyAccount,
   type LoyaltyTransaction,
-  type PaginatedResponse,
   type Reservation,
   type User,
 } from "@/lib/api"
@@ -120,40 +117,28 @@ export default function ComplianceAuditPage() {
   const fetchAuditSnapshot = useCallback(async () => {
     setLoading(true)
     setError(null)
-    let failures = 0
 
     try {
-      const [resPage, usersList, loyaltyPage, txPage] = await Promise.all([
-        apiClient
-          .get<PaginatedResponse<Reservation>>("/admin/reservations?page=0&size=250")
-          .catch(() => {
-            failures += 1
-            return { content: [] as Reservation[] }
-          }),
-        authApi.getAllUsers().catch(() => {
-          failures += 1
-          return [] as User[]
-        }),
-        loyaltyApi.getAllAccounts().catch(() => {
-          failures += 1
-          return { content: [] as LoyaltyAccount[] }
-        }),
-        loyaltyApi.getAllTransactions().catch(() => {
-          failures += 1
-          return { content: [] as LoyaltyTransaction[] }
-        }),
-      ])
+      const payload = await dashboardBffApi.getAdminDashboard("audit")
+      const coreSections = [
+        payload.sections.reservations,
+        payload.sections.users,
+        payload.sections.loyaltyAccounts,
+        payload.sections.loyaltyTransactions,
+      ]
+      const attempted = coreSections.filter((s) => s.status !== "skipped").length
+      const failures = coreSections.filter((s) => s.status === "error").length
 
-      if (failures === 4) {
+      if (attempted > 0 && failures === attempted) {
         setError("Unable to load compliance audit datasets from backend.")
         return
       }
 
-      setReservations(resPage?.content ?? [])
-      setUsers(Array.isArray(usersList) ? usersList : [])
-      setLoyaltyAccounts(loyaltyPage?.content ?? [])
-      setLoyaltyTransactions(txPage?.content ?? [])
-      setSnapshotAt(new Date())
+      setReservations(payload.data.reservations as unknown as Reservation[])
+      setUsers(payload.data.users as unknown as User[])
+      setLoyaltyAccounts(payload.data.loyaltyAccounts as unknown as LoyaltyAccount[])
+      setLoyaltyTransactions(payload.data.loyaltyTransactions as unknown as LoyaltyTransaction[])
+      setSnapshotAt(new Date(payload.generatedAt))
     } catch {
       setError("Failed to synchronize compliance audit snapshot.")
     } finally {

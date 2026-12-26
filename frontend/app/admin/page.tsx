@@ -17,17 +17,23 @@ export default function AdminDashboardPage() {
   const { locale } = useLocale()
 
   const role = user?.role
+  const auditorMode = isReadOnlyAuditor(role)
   const showWorkforceLinks = canManageEmployees(role)
 
   // Redirect Auditors to their dedicated Compliance & Financial Audit Console
   useEffect(() => {
-    if (user && isReadOnlyAuditor(user.role)) {
+    if (user && auditorMode) {
       router.replace("/admin/audit")
     }
-  }, [router, user])
+  }, [auditorMode, router, user])
 
   return (
     <ProtectedRoute requiredRole="ADMIN">
+      {auditorMode ? (
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+          Redirecting to Compliance &amp; Financial Audit Console...
+        </div>
+      ) : (
       <AdminLayout
         title={locale === "fr" ? "Poste de Commande Exécutif" : "Executive Command Deck"}
         subtitle={
@@ -117,6 +123,7 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </AdminLayout>
+      )}
     </ProtectedRoute>
   )
 }

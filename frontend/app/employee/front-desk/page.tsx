@@ -41,14 +41,13 @@ import { ShiftCalendar } from "@/components/employee/shift-calendar"
 import { StaffWorkspaceShell } from "@/components/employee/staff-workspace-shell"
 import { ProtectedRoute } from "@/components/protected-route"
 import {
-  announcementApi,
   apiClient,
+  dashboardBffApi,
   employeeApi,
   type Announcement,
   type EmployeeLeaveRequest,
   type EmployeeShift,
   type EmployeeTask,
-  type PaginatedResponse,
   type Reservation,
   type Room,
 } from "@/lib/api"
@@ -102,41 +101,27 @@ export default function FrontDeskWorkspacePage() {
   const fetchFrontDeskData = useCallback(async () => {
     setLoading(true)
     setError(null)
-    let failures = 0
 
     try {
-      const [resPage, roomsPage, annPage, tasksPage, shiftsPage, leavesPage] = await Promise.all([
-        apiClient
-          .get<PaginatedResponse<Reservation>>("/employee/reservations/search?page=0&size=250")
-          .catch(() => {
-            failures += 1
-            return { content: [] as Reservation[] }
-          }),
-        apiClient
-          .get<PaginatedResponse<Room>>("/rooms/employee/search?page=0&size=250")
-          .catch(() => {
-            failures += 1
-            return { content: [] as Room[] }
-          }),
-        announcementApi
-          .getVisibleAnnouncements(0, 4)
-          .catch(() => ({ content: [] as Announcement[] })),
-        employeeApi.getTasks().catch(() => ({ content: [] as EmployeeTask[] })),
-        employeeApi.getShifts().catch(() => ({ content: [] as EmployeeShift[] })),
-        employeeApi.getLeaveRequests().catch(() => ({ content: [] as EmployeeLeaveRequest[] })),
-      ])
+      const payload = await dashboardBffApi.getStaffDashboard()
+      const coreSections = [
+        payload.sections.reservations,
+        payload.sections.rooms,
+      ]
+      const attempted = coreSections.filter((s) => s.status !== "skipped").length
+      const failures = coreSections.filter((s) => s.status === "error").length
 
-      if (failures === 2) {
+      if (attempted > 0 && failures === attempted) {
         setError("Failed to load front desk reservations and room availability from backend.")
         return
       }
 
-      setReservations(resPage?.content ?? [])
-      setRooms(roomsPage?.content ?? [])
-      setAnnouncements(annPage?.content ?? [])
-      setTasks(tasksPage?.content ?? [])
-      setShifts(shiftsPage?.content ?? [])
-      setLeaveRequests(leavesPage?.content ?? [])
+      setReservations(payload.data.reservations as unknown as Reservation[])
+      setRooms(payload.data.rooms as unknown as Room[])
+      setAnnouncements(payload.data.announcements as unknown as Announcement[])
+      setTasks(payload.data.tasks as unknown as EmployeeTask[])
+      setShifts(payload.data.shifts as unknown as EmployeeShift[])
+      setLeaveRequests(payload.data.leaveRequests as unknown as EmployeeLeaveRequest[])
     } catch {
       setError("Unable to load Front Desk dispatch data.")
     } finally {
