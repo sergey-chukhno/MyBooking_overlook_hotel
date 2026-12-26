@@ -18,12 +18,17 @@ export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const authError = searchParams?.get("error")
+  const rawReturnTo = searchParams?.get("returnTo")
+  const effectiveReturnTo =
+    rawReturnTo && rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") && !rawReturnTo.includes("\\")
+      ? rawReturnTo
+      : redirectTo
 
   useEffect(() => {
     if (!isLoading && isAuthenticated && user) {
-      router.replace(getDefaultWorkspacePath(user.role))
+      router.replace(effectiveReturnTo !== "/rooms" ? effectiveReturnTo : getDefaultWorkspacePath(user.role))
     }
-  }, [isLoading, isAuthenticated, user, router])
+  }, [isLoading, isAuthenticated, user, router, effectiveReturnTo])
 
   return (
     <Card className="w-full max-w-md mx-auto">
@@ -49,7 +54,7 @@ export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
           type="button"
           className="w-full"
           disabled={isLoading}
-          onClick={() => login(redirectTo)}
+          onClick={() => login(effectiveReturnTo)}
         >
           {isLoading ? (
             <>
@@ -67,7 +72,7 @@ export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
             type="button"
             variant="link"
             className="p-0 h-auto font-normal"
-            onClick={() => register(redirectTo)}
+            onClick={() => register(effectiveReturnTo)}
           >
             Create an account
           </Button>

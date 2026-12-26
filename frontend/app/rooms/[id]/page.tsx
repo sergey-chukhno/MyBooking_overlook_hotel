@@ -225,7 +225,7 @@ export default function RoomDetailsPage() {
 
   return (
     <GuestPortalShell>
-      <div className="space-y-6">
+      <div className="space-y-6 pb-24 lg:pb-0">
         <Button asChild variant="ghost" size="sm" className="rounded-xl -ml-2">
           <Link href="/rooms">
             <ArrowLeft className="h-4 w-4 mr-2" />
@@ -255,7 +255,7 @@ export default function RoomDetailsPage() {
           <>
             <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8 items-start">
               {/* Left Column — Editorial Photography & Suite Details */}
-              <div className="space-y-6">
+              <div className="space-y-6 pb-24 lg:pb-0">
                 <div className="overflow-hidden rounded-[24px] border border-border/80 bg-muted aspect-[16/10] shadow-[0_20px_50px_-24px_rgba(15,23,42,0.28)]">
                   <img
                     src={getSuiteImage(room.roomType)}
@@ -505,7 +505,7 @@ export default function RoomDetailsPage() {
 
             {/* Mobile Sticky Booking Bar above Bottom Tabs */}
             {room.status !== "OUT_OF_SERVICE" && (
-              <div className="lg:hidden fixed bottom-16 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur-xl px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="lg:hidden fixed bottom-16 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur-xl px-4 py-3">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <p className="font-mono text-lg font-bold tabular-nums text-foreground">

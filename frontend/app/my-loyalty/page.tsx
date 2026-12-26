@@ -1,269 +1,377 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowLeft, Star, TrendingUp, Award, Download, Plus, Minus, Gift } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { loyaltyApi } from "@/lib/api"
-import type { LoyaltyAccount, LoyaltyTransaction } from "@/lib/api"
+import {
+  ArrowRight,
+  Award,
+  Download,
+  Gift,
+  Minus,
+  Plus,
+  RotateCcw,
+  TrendingUp,
+} from "lucide-react"
 import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { GuestPortalShell, StatusBadge } from "@/components/ds"
+import { ProtectedRoute } from "@/components/protected-route"
+import { loyaltyApi, type LoyaltyAccount, type LoyaltyTransaction } from "@/lib/api"
+import { downloadCsvFile } from "@/lib/csv-export"
+
+const PERIOD_DAYS: Record<string, number> = {
+  month: 30,
+  quarter: 90,
+  year: 365,
+}
 
 export default function MyLoyaltyPage() {
   const [loyaltyAccount, setLoyaltyAccount] = useState<LoyaltyAccount | null>(null)
   const [transactions, setTransactions] = useState<LoyaltyTransaction[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [selectedPeriod, setSelectedPeriod] = useState("all")
   const [selectedType, setSelectedType] = useState("all")
 
   useEffect(() => {
+    let active = true
     const fetchLoyaltyData = async () => {
       try {
         setLoading(true)
-        // Fetch loyalty account
-        const account = await loyaltyApi.getAccount()
+        setError(null)
+        const [account, txPage] = await Promise.all([
+          loyaltyApi.getAccount(),
+          loyaltyApi.getTransactions(),
+        ])
+        if (!active) return
         setLoyaltyAccount(account)
-        
-        // Fetch transactions - handle paginated response
-        const transactionResponse = await loyaltyApi.getTransactions()
-        setTransactions(transactionResponse.content || [])
-      } catch (error) {
-        console.error('Failed to fetch loyalty data:', error)
-        toast.error("Failed to load loyalty data")
-        // Set default values to prevent undefined errors
-        setLoyaltyAccount(null)
-        setTransactions([])
+        setTransactions(txPage.content || [])
+      } catch (err) {
+        console.error("Failed to fetch loyalty data:", err)
+        if (active) {
+          setError("Unable to load your loyalty ledger right now.")
+          setLoyaltyAccount(null)
+          setTransactions([])
+        }
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
-
-    fetchLoyaltyData()
+    void fetchLoyaltyData()
+    return () => {
+      active = false
+    }
   }, [])
 
-  const filteredTransactions = transactions.filter(transaction => {
-    if (selectedType !== "all" && transaction.type !== selectedType) {
-      return false
-    }
-    // Add date filtering logic here if needed
-    return true
-  })
+  const filteredTransactions = useMemo(() => {
+    const now = Date.now()
+    const days = PERIOD_DAYS[selectedPeriod]
+    return transactions.filter((tx) => {
+      if (selectedType !== "all" && tx.type !== selectedType) return false
+      if (days) {
+        const txTime = new Date(tx.createdAt).getTime()
+        if (Number.isFinite(txTime) && now - txTime > days * 24 * 60 * 60 * 1000) {
+          return false
+        }
+      }
+      return true
+    })
+  }, [transactions, selectedPeriod, selectedType])
 
-  // Calculate net totals from transactions (subtract CLAWBACK reversals from earned total)
-  const totalPointsEarned = Math.max(
+  const netEarned = Math.max(
     0,
     transactions
-      .filter(t => t.type === "EARN")
+      .filter((t) => t.type === "EARN")
       .reduce((sum, t) => sum + Math.abs(t.points), 0) -
       transactions
-        .filter(t => t.type === "CLAWBACK")
+        .filter((t) => t.type === "CLAWBACK")
         .reduce((sum, t) => sum + Math.abs(t.points), 0),
   )
 
-  const totalPointsRedeemed = transactions
-    .filter(t => t.type === "REDEEM")
+  const totalRedeemed = transactions
+    .filter((t) => t.type === "REDEEM")
     .reduce((sum, t) => sum + Math.abs(t.points), 0)
 
-  const getTransactionIcon = (type: string) => {
-    switch (type) {
-      case "EARN":
-        return <Plus className="h-4 w-4 text-green-600" />
-      case "REDEEM":
-        return <Minus className="h-4 w-4 text-red-600" />
-      default:
-        return <Star className="h-4 w-4" />
+  const handleExportCsv = () => {
+    if (filteredTransactions.length === 0) {
+      toast.info("No transactions to export for the selected filters.")
+      return
     }
-  }
-
-  const getTransactionBadge = (type: string) => {
-    switch (type) {
-      case "EARN":
-        return <Badge variant="default" className="bg-green-100 text-green-800">Earned</Badge>
-      case "REDEEM":
-        return <Badge variant="destructive">Redeemed</Badge>
-      default:
-        return <Badge variant="secondary">{type}</Badge>
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
-        <div className="text-center py-8">Loading loyalty data...</div>
-      </div>
+    downloadCsvFile(
+      "overlook-loyalty-history.csv",
+      ["Date", "Type", "Points", "Reference"],
+      filteredTransactions.map((tx) => [
+        new Date(tx.createdAt).toISOString(),
+        tx.type,
+        tx.type === "EARN" ? Math.abs(tx.points) : -Math.abs(tx.points),
+        tx.publicId ?? tx.id ?? "",
+      ]),
     )
+    toast.success("Loyalty history exported to CSV.")
+  }
+
+  const getIcon = (type: string) => {
+    if (type === "EARN") return <Plus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+    if (type === "CLAWBACK") return <RotateCcw className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+    return <Minus className="h-4 w-4 text-amber-600 dark:text-amber-400" />
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-6xl">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-4">
-          <Link href="/rooms">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Dashboard
+    <ProtectedRoute>
+      <GuestPortalShell>
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-copper)]">
+                Overlook Rewards
+              </p>
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Loyalty Ledger
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Track every earned point, cancellation clawback, and stay redemption
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              onClick={handleExportCsv}
+              className="rounded-xl shrink-0"
+              disabled={loading || filteredTransactions.length === 0}
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Export CSV
             </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">My Loyalty Points</h1>
-            <p className="text-muted-foreground mt-2">Track your points earnings, redemptions, and rewards</p>
-          </div>
-        </div>
-        <Button variant="outline">
-          <Download className="h-4 w-4 mr-2" />
-          Export History
-        </Button>
-      </div>
-
-      {/* Points Overview */}
-      {loyaltyAccount ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <Card>
-            <CardHeader className="text-center">
-              <div className="mx-auto w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-2">
-                <Star className="h-6 w-6 text-primary" />
-              </div>
-              <CardTitle className="text-2xl">{loyaltyAccount.balance?.toLocaleString() || '0'}</CardTitle>
-              <CardDescription>Current Balance</CardDescription>
-            </CardHeader>
-          </Card>
-
-          <Card>
-            <CardHeader className="text-center">
-              <div className="mx-auto w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-2">
-                <TrendingUp className="h-6 w-6 text-green-600" />
-              </div>
-              <CardTitle className="text-2xl">{totalPointsEarned.toLocaleString()}</CardTitle>
-              <CardDescription>Total Earned</CardDescription>
-            </CardHeader>
-          </Card>
-
-          <Card>
-            <CardHeader className="text-center">
-              <div className="mx-auto w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-2">
-                <Award className="h-6 w-6 text-red-600" />
-              </div>
-              <CardTitle className="text-2xl">{totalPointsRedeemed.toLocaleString()}</CardTitle>
-              <CardDescription>Total Redeemed</CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
-      ) : (
-        <div className="text-center py-8 mb-8">
-          <Star className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-          <h3 className="text-xl font-semibold">No Loyalty Account Found</h3>
-          <p className="text-muted-foreground mt-2">You don&apos;t have a loyalty account yet. Make a reservation to start earning points!</p>
-        </div>
-      )}
-
-      <Tabs defaultValue="transactions" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="transactions">Transaction History</TabsTrigger>
-          <TabsTrigger value="rewards">Available Rewards</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="transactions" className="space-y-6">
-          {/* Filters */}
-          <div className="flex gap-4">
-            <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Select period" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Time</SelectItem>
-                <SelectItem value="month">This Month</SelectItem>
-                <SelectItem value="quarter">This Quarter</SelectItem>
-                <SelectItem value="year">This Year</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Select type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Transactions</SelectItem>
-                <SelectItem value="EARN">Earned Points</SelectItem>
-                <SelectItem value="REDEEM">Redeemed Points</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
-          {/* Transactions List */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Transaction History</CardTitle>
-              <CardDescription>
-                {filteredTransactions.length} transactions found
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {filteredTransactions.length === 0 ? (
-                <div className="text-center py-8">
-                  <Star className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-semibold">No transactions found</h3>
-                  <p className="text-muted-foreground">Your transaction history will appear here.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredTransactions.map((transaction) => (
-                    <div key={transaction.publicId ?? transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
-                      <div className="flex items-center gap-3">
-                        {getTransactionIcon(transaction.type)}
-                        <div>
-                          <p className="font-medium">
-                            {transaction.type === "EARN"
-                              ? "Points Earned"
-                              : transaction.type === "CLAWBACK"
-                                ? "Points Clawed Back (Cancellation)"
-                                : "Points Redeemed"}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {new Date(transaction.createdAt).toLocaleDateString()} at{" "}
-                            {new Date(transaction.createdAt).toLocaleTimeString()}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        {getTransactionBadge(transaction.type)}
-                        <div className="text-right">
-                          <p className={`font-semibold ${
-                            transaction.type === "EARN" ? "text-green-600" : "text-red-600"
-                          }`}>
-                            {transaction.type === "EARN" ? "+" : "-"}{Math.abs(transaction.points)}
-                          </p>
-                          <p className="text-sm text-muted-foreground">points</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+          {error && (
+            <div className="ds-3d-card rounded-[22px] p-8 text-center text-sm text-destructive">
+              {error}
+            </div>
+          )}
 
-        <TabsContent value="rewards" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Available Rewards</CardTitle>
-              <CardDescription>
-                Redeem your loyalty points for exclusive rewards
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8">
-                <Gift className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold">Rewards Coming Soon</h3>
-                <p className="text-muted-foreground">We&apos;re working on exciting rewards for our loyal customers.</p>
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="ds-3d-card h-28 rounded-[22px] animate-pulse bg-muted/60" />
+              ))}
+            </div>
+          ) : loyaltyAccount ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="ds-3d-card rounded-[22px] p-6 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Current Balance
+                  </span>
+                  <Gift className="h-4 w-4 text-[var(--accent-copper)]" />
+                </div>
+                <p className="font-mono text-3xl font-bold tabular-nums text-foreground">
+                  {loyaltyAccount.balance.toLocaleString()}
+                  <span className="ml-1.5 text-sm font-medium text-muted-foreground">pts</span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Worth{" "}
+                  <span className="font-mono tabular-nums text-foreground">
+                    ${(loyaltyAccount.balance * 0.01).toFixed(2)}
+                  </span>{" "}
+                  toward your next stay
+                </p>
               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-    </div>
+
+              <div className="ds-3d-card rounded-[22px] p-6 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Net Points Earned
+                  </span>
+                  <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <p className="font-mono text-3xl font-bold tabular-nums text-foreground">
+                  {netEarned.toLocaleString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Earned points minus cancellation clawbacks
+                </p>
+              </div>
+
+              <div className="ds-3d-card rounded-[22px] p-6 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Total Redeemed
+                  </span>
+                  <Award className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <p className="font-mono text-3xl font-bold tabular-nums text-foreground">
+                  {totalRedeemed.toLocaleString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Applied directly to confirmed reservations
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="ds-3d-card rounded-[24px] p-12 text-center space-y-3">
+              <Gift className="h-10 w-10 mx-auto text-muted-foreground" />
+              <h2 className="font-display text-xl font-bold text-foreground">No Loyalty Account Yet</h2>
+              <p className="text-sm text-muted-foreground">
+                Book your first stay to open your rewards ledger automatically.
+              </p>
+              <Button asChild className="rounded-xl ds-3d-copper-btn border-0 font-semibold">
+                <Link href="/rooms">Explore Suites</Link>
+              </Button>
+            </div>
+          )}
+
+          <Tabs defaultValue="transactions" className="space-y-5">
+            <TabsList className="rounded-2xl bg-muted/60 p-1">
+              <TabsTrigger value="transactions" className="rounded-xl">
+                Transaction History
+              </TabsTrigger>
+              <TabsTrigger value="redemption" className="rounded-xl">
+                How Redemption Works
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="transactions" className="space-y-4">
+              <div className="flex flex-wrap gap-3">
+                <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
+                  <SelectTrigger className="w-44 rounded-xl bg-card">
+                    <SelectValue placeholder="Period" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Time</SelectItem>
+                    <SelectItem value="month">Last 30 Days</SelectItem>
+                    <SelectItem value="quarter">Last 90 Days</SelectItem>
+                    <SelectItem value="year">Last Year</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select value={selectedType} onValueChange={setSelectedType}>
+                  <SelectTrigger className="w-48 rounded-xl bg-card">
+                    <SelectValue placeholder="Transaction type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Transactions</SelectItem>
+                    <SelectItem value="EARN">Earned</SelectItem>
+                    <SelectItem value="REDEEM">Redeemed</SelectItem>
+                    <SelectItem value="CLAWBACK">Clawback</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="ds-3d-card rounded-[22px] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-lg font-bold text-foreground">Activity</h2>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {filteredTransactions.length} entries
+                  </span>
+                </div>
+
+                {filteredTransactions.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    No loyalty transactions match the selected filters.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/70">
+                    {filteredTransactions.map((tx) => (
+                      <div
+                        key={tx.publicId ?? tx.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center shrink-0">
+                            {getIcon(tx.type)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground truncate">
+                              {tx.type === "EARN"
+                                ? "Points Earned"
+                                : tx.type === "CLAWBACK"
+                                  ? "Points Clawed Back (Cancellation)"
+                                  : "Points Redeemed"}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-foreground">
+                              {new Date(tx.createdAt).toLocaleString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <StatusBadge status={tx.type} />
+                          <span
+                            className={`font-mono text-base font-bold tabular-nums min-w-[72px] text-right ${
+                              tx.type === "EARN"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-rose-600 dark:text-rose-400"
+                            }`}
+                          >
+                            {tx.type === "EARN" ? "+" : "-"}
+                            {Math.abs(tx.points).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="redemption">
+              <div className="ds-3d-card rounded-[22px] p-6 space-y-4">
+                <h2 className="font-display text-xl font-bold text-foreground">
+                  Redeem Points Directly at Booking
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                  <div className="rounded-2xl border border-border bg-muted/40 p-4 space-y-1">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-copper)]">
+                      Conversion Rate
+                    </p>
+                    <p className="font-mono text-xl font-bold text-foreground tabular-nums">1 pt = $0.01</p>
+                    <p className="text-xs text-muted-foreground">
+                      100 points take $1.00 directly off your suite total.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-4 space-y-1">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-copper)]">
+                      Per-Stay Cap
+                    </p>
+                    <p className="font-mono text-xl font-bold text-foreground tabular-nums">10,000 pts</p>
+                    <p className="text-xs text-muted-foreground">
+                      Maximum points redeemable per reservation, up to the stay total.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-4 space-y-1">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-copper)]">
+                      Cancellation Safety
+                    </p>
+                    <p className="font-mono text-xl font-bold text-foreground">Auto-Reconciled</p>
+                    <p className="text-xs text-muted-foreground">
+                      Cancelled stays record an auditable clawback entry automatically.
+                    </p>
+                  </div>
+                </div>
+                <Button asChild className="rounded-xl ds-3d-copper-btn border-0 font-semibold">
+                  <Link href="/rooms">
+                    Book a Suite &amp; Redeem
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Link>
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </GuestPortalShell>
+    </ProtectedRoute>
   )
 }

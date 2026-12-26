@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   Compass,
+  Download,
   Gift,
   LayoutDashboard,
   LogOut,
@@ -83,6 +84,36 @@ export function GuestPortalShell({
   const { locale, setLocale, t } = useLocale()
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const [loyaltyAccount, setLoyaltyAccount] = useState<LoyaltyAccount | null>(null)
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>
+  } | null>(null)
+
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(
+        event as unknown as {
+          prompt: () => Promise<void>
+          userChoice: Promise<{ outcome: "accepted" | "dismissed" }>
+        },
+      )
+    }
+    const onAppInstalled = () => setInstallPrompt(null)
+    window.addEventListener("beforeinstallprompt", onBeforeInstall)
+    window.addEventListener("appinstalled", onAppInstalled)
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall)
+      window.removeEventListener("appinstalled", onAppInstalled)
+    }
+  }, [])
+
+  const handleInstallClick = async () => {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    await installPrompt.userChoice.catch(() => undefined)
+    setInstallPrompt(null)
+  }
 
   const isAdmin = canAccessAdminConsole(user?.role)
   const isEmployee = canAccessEmployeeConsole(user?.role)
@@ -216,8 +247,18 @@ export function GuestPortalShell({
             )}
           </nav>
 
-          {/* Right: Live Points Pill, EN|FR, Theme Toggle, Auth / Avatar */}
+          {/* Right: Install Pill, Live Points Pill, EN|FR, Theme Toggle, Auth / Avatar */}
           <div className="flex items-center gap-2 shrink-0">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallClick()}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-copper)]/35 bg-[var(--accent-copper)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-copper)] transition-colors hover:bg-[var(--accent-copper)]/15"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span>Install App</span>
+              </button>
+            )}
             {isAuthenticated && isClient && loyaltyAccount && (
               <Link
                 href="/my-loyalty"
@@ -258,6 +299,15 @@ export function GuestPortalShell({
                 FR
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setLocale(locale === "en" ? "fr" : "en")}
+              aria-label="Switch language"
+              className="sm:hidden inline-flex h-9 px-2.5 items-center justify-center rounded-full border border-border bg-muted/50 font-mono text-[11px] font-semibold uppercase text-[var(--accent-copper)] transition-colors hover:bg-muted"
+            >
+              {locale === "en" ? "FR" : "EN"}
+            </button>
 
             <button
               type="button"

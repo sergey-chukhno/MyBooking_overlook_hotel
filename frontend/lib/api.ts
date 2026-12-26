@@ -1070,6 +1070,15 @@ export interface SystemPerformance {
 
 // ==================== AUTHENTICATION API ====================
 
+export interface NotificationPreferenceItem {
+  userPublicId?: string
+  notificationType: string
+  emailEnabled: boolean
+  smsEnabled: boolean
+  pushEnabled: boolean
+  isActive?: boolean
+}
+
 export const authApi = {
   // Get authenticated user profile via BFF
   getMe: async (): Promise<User> => {
@@ -1086,9 +1095,19 @@ export const authApi = {
     return apiClient.put<User>(API_ENDPOINTS.AUTH.PROFILE, profileData)
   },
 
-  // Update notification preferences
-  updateNotificationPreferences: async (preferences: Record<string, unknown>): Promise<void> => {
-    return apiClient.put<void>(API_ENDPOINTS.AUTH.NOTIFICATION_PREFERENCES, preferences)
+  // Get caller notification preferences
+  getNotificationPreferences: async (): Promise<NotificationPreferenceItem[]> => {
+    return apiClient.get<NotificationPreferenceItem[]>(API_ENDPOINTS.AUTH.NOTIFICATION_PREFERENCES)
+  },
+
+  // Update notification preference (matches NotificationPreferenceUpdateDto)
+  updateNotificationPreferences: async (preference: {
+    notificationType: string
+    emailEnabled: boolean
+    smsEnabled: boolean
+    pushEnabled: boolean
+  }): Promise<NotificationPreferenceItem> => {
+    return apiClient.put<NotificationPreferenceItem>(API_ENDPOINTS.AUTH.NOTIFICATION_PREFERENCES, preference)
   },
 
   // Get all users (Admin only)
