@@ -13,22 +13,38 @@ interface LoginFormProps {
   redirectTo?: string
 }
 
-export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
+function isSafeRelativeReturnTo(value: string | null | undefined): value is string {
+  return Boolean(
+    value &&
+      value.startsWith("/") &&
+      !value.startsWith("//") &&
+      !value.includes("\\") &&
+      value !== "/login",
+  )
+}
+
+export function LoginForm({ redirectTo }: LoginFormProps) {
   const { user, isAuthenticated, login, register, isLoading } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
   const authError = searchParams?.get("error")
   const rawReturnTo = searchParams?.get("returnTo")
-  const effectiveReturnTo =
-    rawReturnTo && rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") && !rawReturnTo.includes("\\")
-      ? rawReturnTo
-      : redirectTo
+
+  // If an explicit ?returnTo= or prop is provided, return there after SSO.
+  // Otherwise land back on /login where role-aware routing dispatches to the user's workspace
+  // (e.g. /admin, /admin/audit, /employee/housekeeping, /employee/front-desk, or /rooms).
+  const explicitTarget = isSafeRelativeReturnTo(rawReturnTo)
+    ? rawReturnTo
+    : isSafeRelativeReturnTo(redirectTo)
+      ? redirectTo
+      : null
+  const ssoReturnTo = explicitTarget ?? "/login"
 
   useEffect(() => {
     if (!isLoading && isAuthenticated && user) {
-      router.replace(effectiveReturnTo !== "/rooms" ? effectiveReturnTo : getDefaultWorkspacePath(user.role))
+      router.replace(explicitTarget ?? getDefaultWorkspacePath(user.role))
     }
-  }, [isLoading, isAuthenticated, user, router, effectiveReturnTo])
+  }, [isLoading, isAuthenticated, user, router, explicitTarget])
 
   return (
     <Card className="w-full max-w-md mx-auto">
@@ -54,7 +70,7 @@ export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
           type="button"
           className="w-full"
           disabled={isLoading}
-          onClick={() => login(effectiveReturnTo)}
+          onClick={() => login(ssoReturnTo)}
         >
           {isLoading ? (
             <>
@@ -72,7 +88,7 @@ export function LoginForm({ redirectTo = "/rooms" }: LoginFormProps) {
             type="button"
             variant="link"
             className="p-0 h-auto font-normal"
-            onClick={() => register(effectiveReturnTo)}
+            onClick={() => register(ssoReturnTo)}
           >
             Create an account
           </Button>

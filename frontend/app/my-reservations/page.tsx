@@ -225,9 +225,6 @@ export default function MyReservationsPage() {
                         height={338}
                         className="h-full w-full object-cover"
                       />
-                      <div className="absolute top-3 right-3">
-                        <StatusBadge status={reservation.status} />
-                      </div>
                     </div>
 
                     <div className="p-5 flex flex-1 flex-col justify-between gap-4">
@@ -243,6 +240,7 @@ export default function MyReservationsPage() {
                               {reservation.roomType} · #{reservation.publicId.slice(0, 8).toUpperCase()}
                             </p>
                           </div>
+                          <StatusBadge status={reservation.status} />
                         </div>
 
                         <div className="space-y-1.5 text-xs text-muted-foreground">
@@ -275,7 +273,7 @@ export default function MyReservationsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="w-full rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10"
+                            className="w-full rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                             disabled={cancellingId === reservation.publicId}
                             onClick={() => void handleCancelReservation(reservation.publicId)}
                           >

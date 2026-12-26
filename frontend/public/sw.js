@@ -10,7 +10,7 @@
  * - Strictly honors Cache-Control: no-store and private headers.
  */
 
-const STATIC_CACHE = "overlook-static-v1";
+const STATIC_CACHE = "overlook-static-v2";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_ASSETS = [

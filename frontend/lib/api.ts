@@ -670,7 +670,7 @@ export interface LoyaltyTransaction {
   userId?: string
   userName: string
   userEmail: string
-  type: "EARN" | "REDEEM" | "CLAWBACK"
+  type: "EARN" | "REDEEM" | "REFUND" | "CLAWBACK"
   points: number
   reservationPublicId?: string
   reservationId?: string

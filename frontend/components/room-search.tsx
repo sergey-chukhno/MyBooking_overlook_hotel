@@ -30,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { StatusBadge } from "@/components/ds"
+import { toast } from "sonner"
 import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
 import { API_ENDPOINTS, apiClient, type PaginatedResponse, type Room } from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
@@ -71,6 +71,7 @@ export function RoomSearch() {
   const [error, setError] = useState<string | null>(null)
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false)
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
+  const [appliedDates, setAppliedDates] = useState<{ checkIn: string; checkOut: string } | null>(null)
 
   const [filters, setFilters] = useState({
     checkIn: searchParams.get("checkIn") ?? "",
@@ -84,8 +85,20 @@ export function RoomSearch() {
     setLoading(true)
     setError(null)
     try {
+      const hasBothDates = Boolean(activeFilters.checkIn && activeFilters.checkOut)
+      const validDates = hasBothDates && activeFilters.checkOut > activeFilters.checkIn
+      if (hasBothDates && !validDates) {
+        toast.error("Check-out date must be after check-in date.")
+        setAppliedDates(null)
+        setLoading(false)
+        return
+      }
+      if ((activeFilters.checkIn && !activeFilters.checkOut) || (!activeFilters.checkIn && activeFilters.checkOut)) {
+        toast.info("Select both check-in and check-out dates to check live availability.")
+      }
+
       const qs = new URLSearchParams()
-      if (activeFilters.checkIn && activeFilters.checkOut) {
+      if (validDates) {
         qs.set("checkIn", activeFilters.checkIn)
         qs.set("checkOut", activeFilters.checkOut)
       }
@@ -120,10 +133,12 @@ export function RoomSearch() {
         available = available.filter((room) => room.capacity >= activeFilters.guests)
       }
       setRooms(available)
+      setAppliedDates(validDates ? { checkIn: activeFilters.checkIn, checkOut: activeFilters.checkOut } : null)
     } catch (err) {
       console.error("Failed to fetch rooms:", err)
       setError("Unable to load suites from the hotel catalog right now.")
       setRooms([])
+      setAppliedDates(null)
     } finally {
       setLoading(false)
     }
@@ -383,7 +398,11 @@ export function RoomSearch() {
       {/* Results Header */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
-          {loading ? "Loading suites..." : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available`}
+          {loading
+            ? "Loading suites..."
+            : appliedDates
+              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} – ${appliedDates.checkOut}`
+              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} · Select dates for live availability`}
         </span>
         {(filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1) && (
           <button
@@ -435,13 +454,26 @@ export function RoomSearch() {
       {/* Variant L1 2×2 Editorial Suite Grid */}
       {!loading && !error && rooms.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {rooms.map((room) => (
+          {rooms.map((room) => {
+            const detailParams = new URLSearchParams()
+            if (appliedDates) {
+              detailParams.set("checkIn", appliedDates.checkIn)
+              detailParams.set("checkOut", appliedDates.checkOut)
+            }
+            if (filters.guests > 1) {
+              detailParams.set("guests", String(filters.guests))
+            }
+            const detailQuery = detailParams.toString()
+            const detailHref = detailQuery
+              ? `/rooms/${room.publicId}?${detailQuery}`
+              : `/rooms/${room.publicId}`
+            return (
             <article
               key={room.publicId}
               className="ds-3d-card rounded-[22px] p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4 transition-transform duration-200 hover:-translate-y-0.5"
             >
               <Link
-                href={`/rooms/${room.publicId}`}
+                href={detailHref}
                 className="block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
               >
                 <img
@@ -458,12 +490,16 @@ export function RoomSearch() {
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <Link
-                      href={`/rooms/${room.publicId}`}
+                      href={detailHref}
                       className="font-display text-lg font-bold tracking-tight text-foreground hover:text-[var(--accent-copper)] transition-colors truncate"
                     >
                       {suiteTitle(room)}
                     </Link>
-                    <StatusBadge status={room.status} />
+                    {appliedDates && (
+                      <span className="shrink-0 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                        Available for dates
+                      </span>
+                    )}
                   </div>
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Users className="h-3.5 w-3.5" />
@@ -492,12 +528,13 @@ export function RoomSearch() {
                     Book Suite
                   </Button>
                   <Button asChild size="sm" variant="outline" className="flex-1 rounded-xl">
-                    <Link href={`/rooms/${room.publicId}`}>View Suite</Link>
+                    <Link href={detailHref}>View Suite</Link>
                   </Button>
                 </div>
               </div>
             </article>
-          ))}
+            )
+          })}
         </div>
       )}
 

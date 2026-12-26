@@ -96,9 +96,15 @@ export default function MyLoyaltyPage() {
         .reduce((sum, t) => sum + Math.abs(t.points), 0),
   )
 
-  const totalRedeemed = transactions
-    .filter((t) => t.type === "REDEEM")
-    .reduce((sum, t) => sum + Math.abs(t.points), 0)
+  const totalRedeemed = Math.max(
+    0,
+    transactions
+      .filter((t) => t.type === "REDEEM")
+      .reduce((sum, t) => sum + Math.abs(t.points), 0) -
+      transactions
+        .filter((t) => t.type === "REFUND")
+        .reduce((sum, t) => sum + Math.abs(t.points), 0),
+  )
 
   const handleExportCsv = () => {
     if (filteredTransactions.length === 0) {
@@ -111,7 +117,9 @@ export default function MyLoyaltyPage() {
       filteredTransactions.map((tx) => [
         new Date(tx.createdAt).toISOString(),
         tx.type,
-        tx.type === "EARN" ? Math.abs(tx.points) : -Math.abs(tx.points),
+        tx.type === "EARN" || tx.type === "REFUND"
+          ? Math.abs(tx.points)
+          : -Math.abs(tx.points),
         tx.publicId ?? tx.id ?? "",
       ]),
     )
@@ -120,6 +128,7 @@ export default function MyLoyaltyPage() {
 
   const getIcon = (type: string) => {
     if (type === "EARN") return <Plus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+    if (type === "REFUND") return <RotateCcw className="h-4 w-4 text-sky-600 dark:text-sky-400" />
     if (type === "CLAWBACK") return <RotateCcw className="h-4 w-4 text-rose-600 dark:text-rose-400" />
     return <Minus className="h-4 w-4 text-amber-600 dark:text-amber-400" />
   }
@@ -260,6 +269,7 @@ export default function MyLoyaltyPage() {
                     <SelectItem value="all">All Transactions</SelectItem>
                     <SelectItem value="EARN">Earned</SelectItem>
                     <SelectItem value="REDEEM">Redeemed</SelectItem>
+                    <SelectItem value="REFUND">Refunded</SelectItem>
                     <SelectItem value="CLAWBACK">Clawback</SelectItem>
                   </SelectContent>
                 </Select>
@@ -292,9 +302,11 @@ export default function MyLoyaltyPage() {
                             <p className="text-sm font-semibold text-foreground truncate">
                               {tx.type === "EARN"
                                 ? "Points Earned"
-                                : tx.type === "CLAWBACK"
-                                  ? "Points Clawed Back (Cancellation)"
-                                  : "Points Redeemed"}
+                                : tx.type === "REFUND"
+                                  ? "Points Refunded (Cancellation)"
+                                  : tx.type === "CLAWBACK"
+                                    ? "Points Clawed Back (Cancellation)"
+                                    : "Points Redeemed"}
                             </p>
                             <p className="font-mono text-[11px] text-muted-foreground">
                               {new Date(tx.createdAt).toLocaleString("en-US", {
@@ -313,10 +325,12 @@ export default function MyLoyaltyPage() {
                             className={`font-mono text-base font-bold tabular-nums min-w-[72px] text-right ${
                               tx.type === "EARN"
                                 ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-rose-600 dark:text-rose-400"
+                                : tx.type === "REFUND"
+                                  ? "text-sky-600 dark:text-sky-400"
+                                  : "text-rose-600 dark:text-rose-400"
                             }`}
                           >
-                            {tx.type === "EARN" ? "+" : "-"}
+                            {tx.type === "EARN" || tx.type === "REFUND" ? "+" : "-"}
                             {Math.abs(tx.points).toLocaleString()}
                           </span>
                         </div>

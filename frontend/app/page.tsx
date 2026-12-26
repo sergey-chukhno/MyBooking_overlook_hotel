@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { GuestPortalShell, StatusBadge } from "@/components/ds"
+import { GuestPortalShell } from "@/components/ds"
 import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
 import {
   API_ENDPOINTS,
@@ -304,7 +304,6 @@ export default function HomePage() {
                         >
                           {suiteTitle(room)}
                         </Link>
-                        <StatusBadge status={room.status} />
                       </div>
                       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Users className="h-3.5 w-3.5" />

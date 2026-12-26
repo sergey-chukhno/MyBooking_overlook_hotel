@@ -274,7 +274,7 @@ export default function MyEventsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10"
+                          className="rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => setCancelTarget(booking)}
                         >
                           Cancel Booking
