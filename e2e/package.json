@@ -5,6 +5,7 @@
   "description": "Milestone IdP Full-Stack 5-Network Playwright E2E & Negative Security Suite (IDP-T13 / CICD-012)",
   "scripts": {
     "test:security": "playwright test tests/idp-security.spec.ts",
+    "test:data-fidelity": "playwright test tests/data-fidelity.spec.ts",
     "test:artifact-hygiene": "node ../scripts/ci/run-artifact-hygiene-negative-test.mjs",
     "inspect:artifacts": "node ../scripts/ci/inspect-e2e-artifacts.mjs --dir test-results"
   },
