@@ -2,7 +2,10 @@ package com.MyBooking.room.dto;
 
 import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -45,6 +48,35 @@ public class RoomUpdateRequestDto {
     @NotNull(message = "Status is required")
     private RoomStatus status;
 
+    @Size(max = 64, message = "Building must not exceed 64 characters")
+    private String building;
+
+    @Size(max = 64, message = "Wing must not exceed 64 characters")
+    private String wing;
+
+    @Min(value = -5, message = "Floor must be at least -5")
+    @Max(value = 200, message = "Floor must not exceed 200")
+    private Integer floor;
+
+    @DecimalMin(value = "0.01", message = "Room area must be greater than 0")
+    @DecimalMax(value = "9999.99", message = "Room area must not exceed 9999.99")
+    @Digits(integer = 4, fraction = 2, message = "Room area must have at most 4 integer digits and 2 decimal places")
+    private BigDecimal areaSqm;
+
+    @Size(max = 100, message = "Bed configuration must not exceed 100 characters")
+    private String bedConfiguration;
+
+    @JsonIgnore
+    private boolean buildingProvided;
+    @JsonIgnore
+    private boolean wingProvided;
+    @JsonIgnore
+    private boolean floorProvided;
+    @JsonIgnore
+    private boolean areaSqmProvided;
+    @JsonIgnore
+    private boolean bedConfigurationProvided;
+
     public RoomUpdateRequestDto() {}
 
     public String getNumber() { return number; }
@@ -67,4 +99,44 @@ public class RoomUpdateRequestDto {
 
     public RoomStatus getStatus() { return status; }
     public void setStatus(RoomStatus status) { this.status = status; }
+
+    public String getBuilding() { return building; }
+    public void setBuilding(String building) {
+        this.building = building;
+        this.buildingProvided = true;
+    }
+    @JsonIgnore
+    public boolean isBuildingProvided() { return buildingProvided; }
+
+    public String getWing() { return wing; }
+    public void setWing(String wing) {
+        this.wing = wing;
+        this.wingProvided = true;
+    }
+    @JsonIgnore
+    public boolean isWingProvided() { return wingProvided; }
+
+    public Integer getFloor() { return floor; }
+    public void setFloor(Integer floor) {
+        this.floor = floor;
+        this.floorProvided = true;
+    }
+    @JsonIgnore
+    public boolean isFloorProvided() { return floorProvided; }
+
+    public BigDecimal getAreaSqm() { return areaSqm; }
+    public void setAreaSqm(BigDecimal areaSqm) {
+        this.areaSqm = areaSqm;
+        this.areaSqmProvided = true;
+    }
+    @JsonIgnore
+    public boolean isAreaSqmProvided() { return areaSqmProvided; }
+
+    public String getBedConfiguration() { return bedConfiguration; }
+    public void setBedConfiguration(String bedConfiguration) {
+        this.bedConfiguration = bedConfiguration;
+        this.bedConfigurationProvided = true;
+    }
+    @JsonIgnore
+    public boolean isBedConfigurationProvided() { return bedConfigurationProvided; }
 }

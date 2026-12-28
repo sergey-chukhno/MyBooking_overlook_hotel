@@ -14,6 +14,7 @@ import com.MyBooking.auth.domain.Role;
 import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
+import com.MyBooking.common.exception.ConflictException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -36,6 +43,9 @@ public class RoomService {
 
     @Autowired
     private RoomRepository roomRepository;
+
+    @Autowired(required = false)
+    private PropertyRepository propertyRepository;
     
     @Autowired
     private EquipmentRepository equipmentRepository;
@@ -61,30 +71,78 @@ public class RoomService {
     // ========== ROOM MANAGEMENT ==========
 
     /**
-     * Create a new room
+     * Create a new room (defaults to flagship property #1 for legacy callers).
      */
-    public Room createRoom(String number, RoomType roomType, BigDecimal price, 
+    public Room createRoom(String number, RoomType roomType, BigDecimal price,
                           String currency, Integer capacity, String description) {
+        return createRoom(1L, number, roomType, price, currency, capacity, description, null, null, null, null, null);
+    }
+
+    /**
+     * P4-W4-T01: Create a new room scoped to a specific property with optional physical hierarchy fields.
+     */
+    public Room createRoom(Long propertyId, String number, RoomType roomType, BigDecimal price,
+                          String currency, Integer capacity, String description,
+                          String building, String wing, Integer floor,
+                          BigDecimal areaSqm, String bedConfiguration) {
+        String normalizedNumber = normalizeRoomNumber(number);
+        String normalizedCurrency = normalizeCurrency(currency);
         validateRoomPriceAndCapacity(price, capacity);
-        // Validate room number uniqueness
-        if (roomRepository.existsByNumber(number)) {
-            throw new BusinessRuleException("Room number already exists: " + number);
+        validateHierarchyFields(floor, areaSqm);
+        Long resolvedPropertyId = propertyId != null ? propertyId : 1L;
+        // Validate room number uniqueness strictly within the target property
+        if (roomRepository.existsByPropertyIdAndNumber(resolvedPropertyId, normalizedNumber)) {
+            throw new ConflictException("Room number already exists: " + normalizedNumber);
         }
-        
+
         Room room = new Room();
-        room.setNumber(number);
+        room.setPropertyId(resolvedPropertyId);
+        room.setNumber(normalizedNumber);
         room.setRoomType(roomType);
         room.setPrice(price);
-        room.setCurrency(currency);
+        room.setCurrency(normalizedCurrency);
         room.setCapacity(capacity);
         room.setDescription(description);
+        room.setBuilding(normalizeOptional(building));
+        room.setWing(normalizeOptional(wing));
+        room.setFloor(floor);
+        room.setAreaSqm(areaSqm);
+        room.setBedConfiguration(normalizeOptional(bedConfiguration));
         room.setStatus(RoomStatus.AVAILABLE);
-        
+
         try {
             return roomRepository.save(room);
         } catch (DataIntegrityViolationException ex) {
-            throw new BusinessRuleException("Room number already exists: " + number);
+            if (isRoomNumberUniqueViolation(ex)) {
+                throw new ConflictException("Room number already exists: " + normalizedNumber, ex);
+            }
+            throw ex;
         }
+    }
+
+    /**
+     * P4-W4-T01: Resolve internal property ID from external UUIDv7 {@code publicId} (anti-oracle 404).
+     */
+    @Transactional(readOnly = true)
+    public Long resolvePropertyIdByPublicId(UUID propertyPublicId) {
+        if (propertyRepository == null) {
+            throw HotelSecurityEvaluator.resourceNotFound();
+        }
+        return propertyRepository.findByPublicId(propertyPublicId)
+            .map(Property::getId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    /**
+     * P4-W4-T01: Batch-load properties by internal IDs to enrich {@code RoomResponseDto} with zero N+1 queries.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Property> resolvePropertiesByIds(Collection<Long> propertyIds) {
+        if (propertyRepository == null || propertyIds == null || propertyIds.isEmpty()) {
+            return Map.of();
+        }
+        return propertyRepository.findAllById(propertyIds).stream()
+            .collect(Collectors.toMap(Property::getId, Function.identity()));
     }
 
     /**
@@ -120,6 +178,29 @@ public class RoomService {
     ) {
         Room room = getRoomByPublicId(roomPublicId);
         return updateRoom(room.getId(), number, roomType, price, currency, capacity, description, status);
+    }
+
+    /**
+     * P4-W4-T01: Update room and physical hierarchy fields by external UUIDv7 {@code publicId}.
+     */
+    public Room updateRoomByPublicId(
+            UUID roomPublicId,
+            String number,
+            RoomType roomType,
+            BigDecimal price,
+            String currency,
+            Integer capacity,
+            String description,
+            RoomStatus status,
+            String building,
+            String wing,
+            Integer floor,
+            BigDecimal areaSqm,
+            String bedConfiguration
+    ) {
+        Room room = getRoomByPublicId(roomPublicId);
+        return updateRoom(room.getId(), number, roomType, price, currency, capacity, description, status,
+            building, wing, floor, areaSqm, bedConfiguration);
     }
 
     /**
@@ -166,17 +247,46 @@ public class RoomService {
     }
 
     /**
-     * Update room information
+     * Update room information (legacy overload preserving existing hierarchy fields).
      */
-    public Room updateRoom(Long roomId, String number, RoomType roomType, 
+    public Room updateRoom(Long roomId, String number, RoomType roomType,
                           BigDecimal price, String currency, Integer capacity, String description, RoomStatus status) {
+        return updateRoomWithPatch(roomId, number, roomType, price, currency, capacity, description, status,
+            false, null, false, null, false, null, false, null, false, null);
+    }
+
+    /**
+     * P4-W4-T01: Update room information and all physical hierarchy fields.
+     */
+    public Room updateRoom(Long roomId, String number, RoomType roomType,
+                          BigDecimal price, String currency, Integer capacity, String description, RoomStatus status,
+                          String building, String wing, Integer floor, BigDecimal areaSqm, String bedConfiguration) {
+        return updateRoomWithPatch(roomId, number, roomType, price, currency, capacity, description, status,
+            true, building, true, wing, true, floor, true, areaSqm, true, bedConfiguration);
+    }
+
+    /**
+     * P4-W4-T01: Update room information with explicit field-presence flags so omitted JSON keys
+     * preserve existing DB hierarchy values while explicit {@code null} or blank strings clear them.
+     */
+    public Room updateRoomWithPatch(Long roomId, String number, RoomType roomType,
+                                   BigDecimal price, String currency, Integer capacity, String description, RoomStatus status,
+                                   boolean buildingProvided, String building,
+                                   boolean wingProvided, String wing,
+                                   boolean floorProvided, Integer floor,
+                                   boolean areaSqmProvided, BigDecimal areaSqm,
+                                   boolean bedConfigurationProvided, String bedConfiguration) {
+        String normalizedNumber = normalizeRoomNumber(number);
+        String normalizedCurrency = normalizeCurrency(currency);
         validateRoomPriceAndCapacity(price, capacity);
+        validateHierarchyFields(floorProvided ? floor : null, areaSqmProvided ? areaSqm : null);
         Room room = roomRepository.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
-        
-        // Check if room number is being changed and if it's unique
-        if (!room.getNumber().equals(number) && roomRepository.existsByNumber(number)) {
-            throw new BusinessRuleException("Room number already exists: " + number);
+
+        // Check if room number is being changed and if it's unique within the same property
+        if (!room.getNumber().equals(normalizedNumber)
+                && roomRepository.existsByPropertyIdAndNumber(room.getPropertyId(), normalizedNumber)) {
+            throw new ConflictException("Room number already exists: " + normalizedNumber);
         }
 
         ensureNoActiveReservationsForOutOfService(roomId, status);
@@ -184,19 +294,37 @@ public class RoomService {
         if (reservationLookupPort.hasActiveConfirmedReservationExceedingCapacity(roomId, LocalDate.now(), capacity)) {
             throw new BusinessRuleException("Cannot reduce room capacity below active reservation guest count");
         }
-        
-        room.setNumber(number);
+
+        room.setNumber(normalizedNumber);
         room.setRoomType(roomType);
         room.setPrice(price);
-        room.setCurrency(currency);
+        room.setCurrency(normalizedCurrency);
         room.setCapacity(capacity);
         room.setDescription(description);
         room.setStatus(status);
-        
+        if (buildingProvided) {
+            room.setBuilding(normalizeOptional(building));
+        }
+        if (wingProvided) {
+            room.setWing(normalizeOptional(wing));
+        }
+        if (floorProvided) {
+            room.setFloor(floor);
+        }
+        if (areaSqmProvided) {
+            room.setAreaSqm(areaSqm);
+        }
+        if (bedConfigurationProvided) {
+            room.setBedConfiguration(normalizeOptional(bedConfiguration));
+        }
+
         try {
             return roomRepository.save(room);
         } catch (DataIntegrityViolationException ex) {
-            throw new BusinessRuleException("Room number already exists: " + number);
+            if (isRoomNumberUniqueViolation(ex)) {
+                throw new ConflictException("Room number already exists: " + normalizedNumber, ex);
+            }
+            throw ex;
         }
     }
 
@@ -730,9 +858,132 @@ public class RoomService {
      * Get rooms by criteria with pagination
      */
     @Transactional(readOnly = true)
-    public Page<Room> getRoomsByCriteria(RoomType roomType, Integer minCapacity, 
+    public Page<Room> getRoomsByCriteria(RoomType roomType, Integer minCapacity,
                                    BigDecimal maxPrice, RoomStatus status, Pageable pageable) {
         return roomRepository.findByCriteria(roomType, minCapacity, maxPrice, status, pageable);
+    }
+
+    /**
+     * P4-W4-T01: Get rooms by property and physical hierarchy criteria (public catalog).
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> getRoomsByHierarchyCriteria(Long propertyId, String building, String wing, Integer floor,
+                                                  RoomType roomType, Integer minCapacity, BigDecimal maxPrice,
+                                                  RoomStatus status, Pageable pageable) {
+        return roomRepository.findByHierarchyCriteria(
+            propertyId,
+            toLowerOrNull(building),
+            toLowerOrNull(wing),
+            floor,
+            roomType,
+            minCapacity,
+            maxPrice,
+            status,
+            pageable
+        );
+    }
+
+    /**
+     * P4-W4-T01: Get available rooms for dates filtered by property and physical hierarchy.
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> getAvailableRoomsForDateRangeWithHierarchy(LocalDate checkIn, LocalDate checkOut,
+                                                                 Long propertyId, String building, String wing,
+                                                                 Integer floor, RoomType roomType,
+                                                                 Integer minCapacity, BigDecimal maxPrice,
+                                                                 Pageable pageable) {
+        validateDateRange(checkIn, checkOut);
+        return roomRepository.findAvailableRoomsForDateRangeWithHierarchy(
+            checkIn,
+            checkOut,
+            propertyId,
+            toLowerOrNull(building),
+            toLowerOrNull(wing),
+            floor,
+            roomType,
+            minCapacity,
+            maxPrice,
+            pageable
+        );
+    }
+
+    /**
+     * P4-W4-T01: Search rooms strictly within the caller's authorized property IDs.
+     * Short-circuits to an empty page when {@code propertyIds} is empty (PostgreSQL IN-clause safety).
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> searchRoomsForProperties(Set<Long> propertyIds, String number, String building,
+                                               String wing, Integer floor, RoomStatus status,
+                                               RoomType roomType, Pageable pageable) {
+        if (propertyIds == null || propertyIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return roomRepository.searchRoomsForProperties(
+            propertyIds,
+            normalizeOptional(number),
+            toLowerOrNull(building),
+            toLowerOrNull(wing),
+            floor,
+            status,
+            roomType,
+            pageable
+        );
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeRoomNumber(String number) {
+        String normalized = normalizeOptional(number);
+        if (normalized == null) {
+            throw new BusinessRuleException("Room number is required");
+        }
+        return normalized;
+    }
+
+    private String normalizeCurrency(String currency) {
+        String normalized = normalizeOptional(currency);
+        return normalized != null ? normalized.toUpperCase(Locale.ROOT) : currency;
+    }
+
+    private void validateHierarchyFields(Integer floor, BigDecimal areaSqm) {
+        if (floor != null && (floor < -5 || floor > 200)) {
+            throw new BusinessRuleException("Floor must be between -5 and 200");
+        }
+        if (areaSqm != null && (areaSqm.compareTo(BigDecimal.ZERO) <= 0
+                || areaSqm.compareTo(new BigDecimal("9999.99")) > 0
+                || areaSqm.stripTrailingZeros().scale() > 2)) {
+            throw new BusinessRuleException("Room area must be between 0.01 and 9999.99 with at most 2 decimal places");
+        }
+    }
+
+    private boolean isRoomNumberUniqueViolation(DataIntegrityViolationException ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            String message = cursor.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase(Locale.ROOT);
+                if (lower.contains("uq_room_property_number")
+                        || lower.contains("uq_room_number")
+                        || lower.contains("room_number_key")
+                        || (lower.contains("unique") && lower.contains("number") && lower.contains("property_id"))
+                        || (lower.contains("duplicate key") && lower.contains("number"))) {
+                    return true;
+                }
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
+    }
+
+    private String toLowerOrNull(String value) {
+        String normalized = normalizeOptional(value);
+        return normalized != null ? normalized.toLowerCase(Locale.ROOT) : null;
     }
 
     /**

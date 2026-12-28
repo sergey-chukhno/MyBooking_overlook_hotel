@@ -164,6 +164,48 @@ class FlywaySchemaValidationIT {
                 "VALUES (gen_random_uuid(), 'Bad', 'Role', 'bad.role@mybooking.local', '+33612340002', 'Addr', '1990-01-01', 'UNKNOWN_ROLE')"
         )).isInstanceOf(DataIntegrityViolationException.class);
 
+        // P4-W4-T01: Flyway V17 replaces global uq_room_number with composite uq_room_property_number
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(17);
+
+        Integer globalRoomNumberUq = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_constraint con " +
+                "JOIN pg_class c ON c.oid = con.conrelid " +
+                "JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'number' " +
+                "WHERE n.nspname = 'room' AND c.relname = 'room' " +
+                "AND con.contype = 'u' AND con.conkey = ARRAY[a.attnum]",
+                Integer.class);
+        assertThat(globalRoomNumberUq).as("Global single-column UNIQUE on room.room(number) must be dropped by V17").isZero();
+
+        Integer compositeRoomUq = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_constraint con " +
+                "JOIN pg_class c ON c.oid = con.conrelid " +
+                "JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                "WHERE n.nspname = 'room' AND c.relname = 'room' " +
+                "AND con.conname = 'uq_room_property_number' AND con.contype = 'u'",
+                Integer.class);
+        assertThat(compositeRoomUq).isEqualTo(1);
+
+        // Distinct properties may share room number "V17-101"
+        jdbcTemplate.update(
+                "INSERT INTO room.room (public_id, property_id, number, room_type, capacity, price, currency, status, building, floor, area_sqm) " +
+                "VALUES (gen_random_uuid(), 1, 'V17-101', 'DELUXE', 2, 220.00, 'EUR', 'AVAILABLE', 'Main Lodge', 1, 42.50)");
+        jdbcTemplate.update(
+                "INSERT INTO room.room (public_id, property_id, number, room_type, capacity, price, currency, status, building, floor, area_sqm) " +
+                "VALUES (gen_random_uuid(), 2, 'V17-101', 'FAMILY', 4, 480.00, 'EUR', 'AVAILABLE', 'Alpine Annex', 1, 68.00)");
+
+        // Duplicate (property_id, number) MUST fail uq_room_property_number
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.room (public_id, property_id, number, room_type, capacity, price, currency, status) " +
+                "VALUES (gen_random_uuid(), 1, 'V17-101', 'SINGLE', 1, 150.00, 'EUR', 'AVAILABLE')"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+
+        // Negative or zero area_sqm MUST fail chk_room_area_sqm_positive
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.room (public_id, property_id, number, room_type, capacity, price, currency, status, area_sqm) " +
+                "VALUES (gen_random_uuid(), 1, 'V17-BAD', 'SINGLE', 1, 150.00, 'EUR', 'AVAILABLE', 0.00)"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+
         // P4-W2-T01: Default flagship property OVLK-01 (id = 1) must be seeded in room.property
         Integer defaultPropCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM room.property WHERE id = 1 AND code = 'OVLK-01' AND active = TRUE",

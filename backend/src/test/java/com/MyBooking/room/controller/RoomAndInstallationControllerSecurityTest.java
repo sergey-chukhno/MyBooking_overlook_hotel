@@ -9,9 +9,11 @@ import com.MyBooking.hotel_management.HotelManagementApplication;
 import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
 import com.MyBooking.installation.repository.InstallationRepository;
+import com.MyBooking.room.domain.Property;
 import com.MyBooking.room.domain.Room;
 import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomType;
+import com.MyBooking.room.repository.PropertyRepository;
 import com.MyBooking.room.repository.RoomRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -54,6 +56,7 @@ class RoomAndInstallationControllerSecurityTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private RoomRepository roomRepository;
+    @Autowired private PropertyRepository propertyRepository;
     @Autowired private InstallationRepository installationRepository;
     @Autowired private UserRepository userRepository;
 
@@ -225,6 +228,250 @@ class RoomAndInstallationControllerSecurityTest {
         assertThat(listJson.size()).isGreaterThanOrEqualTo(1);
         assertThat(listJson.get(0).has("id")).isFalse();
         assertThat(listJson.get(0).has("publicId")).isTrue();
+    }
+
+    @Test
+    @DisplayName("P4-W4-T01: Multi-property room hierarchy allows same room number across properties, returns 409 on same-property duplicate, and enforces cross-property 403 BOLA")
+    void multiPropertyRoomHierarchy_ShouldAllowSameNumberAcrossPropertiesAndBlockCrossPropertyBola() throws Exception {
+        Property prop1 = propertyRepository.findByCodeIgnoreCase("OVLK-01").orElseGet(() ->
+            propertyRepository.saveAndFlush(new Property(
+                "OVLK-01", "Overlook Flagship", "Overlook Collection", "Europe/Paris", "EUR",
+                "1 Place Vendome", "FR"
+            ))
+        );
+        String p2Code = "OVLK-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        Property prop2 = propertyRepository.saveAndFlush(new Property(
+            p2Code, "Overlook Alpine Annex", "Overlook Collection", "Europe/Zurich", "CHF",
+            "42 Summit Ridge", "CH"
+        ));
+
+        User superAdmin = saveUser("super-" + UUID.randomUUID() + "@test.com", Role.SUPER_ADMIN);
+        User pmProp1 = saveUser("pm1-" + UUID.randomUUID() + "@test.com", Role.PROPERTY_MANAGER);
+        User hkProp1 = saveUser("hk1-" + UUID.randomUUID() + "@test.com", Role.HOUSEKEEPING);
+
+        Authentication superAdminAuth = authFor(superAdmin, Department.MANAGEMENT, true, Set.of(prop1.getId(), prop2.getId()));
+        Authentication pm1Auth = authFor(pmProp1, Department.MANAGEMENT, true, Set.of(prop1.getId()));
+        Authentication hk1Auth = authFor(hkProp1, Department.HOUSEKEEPING, true, Set.of(prop1.getId()));
+
+        String sharedNumber = "H-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+
+        // 1. Create room in Property 1 -> 201 Created
+        String createProp1 = """
+            {
+              "propertyPublicId": "%s",
+              "number": "%s",
+              "roomType": "DELUXE",
+              "capacity": 2,
+              "price": 240.00,
+              "currency": "EUR",
+              "description": "Flagship deluxe suite",
+              "building": "Main Lodge",
+              "wing": "West",
+              "floor": 2,
+              "areaSqm": 44.50,
+              "bedConfiguration": "1 King Bed"
+            }
+            """.formatted(prop1.getPublicId(), sharedNumber);
+
+        MvcResult r1 = mockMvc.perform(post("/api/rooms")
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createProp1))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.propertyPublicId").value(prop1.getPublicId().toString()))
+            .andExpect(jsonPath("$.building").value("Main Lodge"))
+            .andExpect(jsonPath("$.floor").value(2))
+            .andExpect(jsonPath("$.areaSqm").value(44.5))
+            .andExpect(jsonPath("$.bedConfiguration").value("1 King Bed"))
+            .andReturn();
+        JsonNode r1Json = objectMapper.readTree(r1.getResponse().getContentAsString());
+        assertThat(r1Json.has("id")).isFalse();
+        assertThat(r1Json.has("propertyId")).isFalse();
+
+        // 2. Duplicate room number in Property 1 -> 409 Conflict
+        mockMvc.perform(post("/api/rooms")
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createProp1))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.status").value(409));
+
+        // 3. Same room number in Property 2 -> 201 Created
+        String createProp2 = """
+            {
+              "propertyPublicId": "%s",
+              "number": "%s",
+              "roomType": "FAMILY",
+              "capacity": 4,
+              "price": 490.00,
+              "currency": "CHF",
+              "description": "Annex family suite",
+              "building": "Alpine Annex",
+              "wing": "North",
+              "floor": 3,
+              "areaSqm": 72.00,
+              "bedConfiguration": "1 King · 2 Twins"
+            }
+            """.formatted(prop2.getPublicId(), sharedNumber);
+
+        MvcResult r2 = mockMvc.perform(post("/api/rooms")
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createProp2))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.propertyPublicId").value(prop2.getPublicId().toString()))
+            .andExpect(jsonPath("$.building").value("Alpine Annex"))
+            .andExpect(jsonPath("$.floor").value(3))
+            .andReturn();
+        UUID room2PublicId = UUID.fromString(objectMapper.readTree(r2.getResponse().getContentAsString()).get("publicId").asText());
+
+        // 4. Cross-property BOLA: Property 1 manager/housekeeping MUST get 403 on Property 2 operations
+        mockMvc.perform(post("/api/rooms")
+                .with(authentication(pm1Auth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createProp2.replace(sharedNumber, sharedNumber + "X")))
+            .andExpect(status().isForbidden());
+
+        String updateProp2Payload = """
+            {
+              "number": "%s",
+              "roomType": "FAMILY",
+              "capacity": 4,
+              "price": 510.00,
+              "currency": "CHF",
+              "description": "Attempted cross-property edit",
+              "status": "AVAILABLE",
+              "building": "Alpine Annex",
+              "floor": 3
+            }
+            """.formatted(sharedNumber);
+
+        mockMvc.perform(put("/api/rooms/" + room2PublicId)
+                .with(authentication(pm1Auth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(updateProp2Payload))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/rooms/" + room2PublicId)
+                .with(authentication(pm1Auth)))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/rooms/employee/" + room2PublicId + "/status")
+                .with(authentication(hk1Auth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newStatus\":\"OUT_OF_SERVICE\"}"))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/rooms/employee/search")
+                .param("propertyPublicId", prop2.getPublicId().toString())
+                .with(authentication(pm1Auth)))
+            .andExpect(status().isForbidden());
+
+        // 5. Public GET /api/rooms filters accurately by propertyPublicId, building, and floor
+        mockMvc.perform(get("/api/rooms")
+                .param("propertyPublicId", prop2.getPublicId().toString())
+                .param("building", "alpine annex")
+                .param("floor", "3"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].publicId").value(room2PublicId.toString()))
+            .andExpect(jsonPath("$.content[0].propertyCode").value(p2Code));
+
+        // 6. Adversarial regression: trimmed room number collides with existing room (409 Conflict)
+        mockMvc.perform(post("/api/rooms")
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createProp1.replace("\"" + sharedNumber + "\"", "\" " + sharedNumber + " \"")))
+            .andExpect(status().isConflict());
+
+        // 7. Adversarial regression: half-specified date range rejected with 400 Bad Request
+        mockMvc.perform(get("/api/rooms")
+                .param("checkIn", LocalDate.now().plusDays(2).toString()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Both checkIn and checkOut dates must be provided together"));
+
+        // 7b. Adversarial regression: half-specified date range on /availability rejected with 400 Bad Request
+        mockMvc.perform(get("/api/rooms/" + room2PublicId + "/availability")
+                .param("checkIn", LocalDate.now().plusDays(2).toString()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Both checkIn and checkOut dates must be provided together"));
+
+        // 7c. Adversarial regression: areaSqm exceeding NUMERIC(6,2) rejected with 400 Bad Request (never 500)
+        String overflowAreaPayload = createProp1
+            .replace("\"" + sharedNumber + "\"", "\"" + sharedNumber + "A\"")
+            .replace("44.50", "100000");
+        mockMvc.perform(post("/api/rooms")
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(overflowAreaPayload))
+            .andExpect(status().isBadRequest());
+
+        // 8. Adversarial regression: multi-property PROPERTY_MANAGER omitting propertyPublicId -> 400
+        User multiPm = saveUser("multipm-" + UUID.randomUUID() + "@test.com", Role.PROPERTY_MANAGER);
+        Authentication multiPmAuth = authFor(multiPm, Department.MANAGEMENT, true, Set.of(prop1.getId(), prop2.getId()));
+        String missingPropPayload = """
+            {
+              "number": "%s",
+              "roomType": "DOUBLE",
+              "capacity": 2,
+              "price": 210.00,
+              "currency": "EUR",
+              "description": "Missing propertyPublicId"
+            }
+            """.formatted("M-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase());
+        mockMvc.perform(post("/api/rooms")
+                .with(authentication(multiPmAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(missingPropPayload))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("propertyPublicId is required when managing multiple properties"));
+
+        // 9. Adversarial regression: legacy PUT omitting hierarchy fields preserves existing values
+        String legacyUpdatePayload = """
+            {
+              "number": "%s",
+              "roomType": "FAMILY",
+              "capacity": 4,
+              "price": 505.00,
+              "currency": "CHF",
+              "description": "Legacy partial payload",
+              "status": "AVAILABLE"
+            }
+            """.formatted(sharedNumber);
+        mockMvc.perform(put("/api/rooms/" + room2PublicId)
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(legacyUpdatePayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.building").value("Alpine Annex"))
+            .andExpect(jsonPath("$.wing").value("North"))
+            .andExpect(jsonPath("$.floor").value(3))
+            .andExpect(jsonPath("$.areaSqm").value(72.0))
+            .andExpect(jsonPath("$.bedConfiguration").value("1 King · 2 Twins"));
+
+        // 10. Adversarial regression: explicit null clears only provided hierarchy fields
+        String explicitClearPayload = """
+            {
+              "number": "%s",
+              "roomType": "FAMILY",
+              "capacity": 4,
+              "price": 505.00,
+              "currency": "CHF",
+              "description": "Explicit clear wing and floor",
+              "status": "AVAILABLE",
+              "wing": null,
+              "floor": null
+            }
+            """.formatted(sharedNumber);
+        mockMvc.perform(put("/api/rooms/" + room2PublicId)
+                .with(authentication(superAdminAuth))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(explicitClearPayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.building").value("Alpine Annex"))
+            .andExpect(jsonPath("$.wing").doesNotExist())
+            .andExpect(jsonPath("$.floor").doesNotExist())
+            .andExpect(jsonPath("$.areaSqm").value(72.0));
     }
 
     private Room saveRoom(String number) {
