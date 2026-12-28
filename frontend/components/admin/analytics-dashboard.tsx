@@ -82,6 +82,8 @@ export function AnalyticsDashboard() {
   const [events, setEvents] = useState<Event[]>([])
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([])
   const [loyaltyAccounts, setLoyaltyAccounts] = useState<LoyaltyAccount[]>([])
+  const [roomsSectionOk, setRoomsSectionOk] = useState(false)
+  const [reservationsSectionOk, setReservationsSectionOk] = useState(false)
 
   // Interactive Chart Builder Controls
   const [metric, setMetric] = useState<ChartMetric>("revenue")
@@ -127,6 +129,8 @@ export function AnalyticsDashboard() {
       setEvents(payload.data.events as unknown as Event[])
       setFeedbacks(payload.data.feedback as unknown as Feedback[])
       setLoyaltyAccounts(payload.data.loyaltyAccounts as unknown as LoyaltyAccount[])
+      setRoomsSectionOk(payload.sections.rooms.status === "ok")
+      setReservationsSectionOk(payload.sections.reservations.status === "ok")
     } catch {
       setError("Failed to compute analytics studio datasets.")
     } finally {
@@ -138,26 +142,54 @@ export function AnalyticsDashboard() {
     void fetchAnalyticsData()
   }, [fetchAnalyticsData, activePropertyPublicId])
 
+  const scopedRoomPublicIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const r of rooms) {
+      if (r.publicId) ids.add(r.publicId)
+    }
+    return ids
+  }, [rooms])
+
+  const scopedReservations = useMemo(() => {
+    if (!roomsSectionOk) return reservations
+    return reservations.filter((r) => Boolean(r.roomPublicId && scopedRoomPublicIds.has(r.roomPublicId)))
+  }, [reservations, roomsSectionOk, scopedRoomPublicIds])
+
+  const scopedFeedbacks = useMemo(() => {
+    if (!roomsSectionOk || !reservationsSectionOk) return feedbacks
+    const resIds = new Set<string>()
+    for (const r of scopedReservations) {
+      if (r.publicId) resIds.add(r.publicId)
+    }
+    return feedbacks.filter((f) => Boolean(f.reservationPublicId && resIds.has(f.reservationPublicId)))
+  }, [feedbacks, reservationsSectionOk, roomsSectionOk, scopedReservations])
+
   // Timeframe-filtered reservations
   const filteredReservations = useMemo(() => {
-    if (timeframe === "all") return reservations
+    if (timeframe === "all") return scopedReservations
     const days = timeframe === "7d" ? 7 : timeframe === "30d" ? 30 : 90
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - days)
-    return reservations.filter((r) => {
+    return scopedReservations.filter((r) => {
       const ref = r.checkIn || r.createdAt
       return ref ? new Date(ref) >= cutoff : true
     })
-  }, [reservations, timeframe])
+  }, [scopedReservations, timeframe])
 
-  // Room lookup by id/number for category attribution
-  const roomTypeByNumber = useMemo(() => {
-    const map = new Map<string, string>()
+  // Room lookup by publicId first (avoids cross-property roomNumber collisions), then number fallback
+  const { roomTypeByPublicId, roomTypeByNumber } = useMemo(() => {
+    const byPublicId = new Map<string, string>()
+    const byNumber = new Map<string, string>()
     for (const r of rooms) {
-      map.set(String(r.number), r.roomType || "STANDARD")
-      map.set(String(r.publicId), r.roomType || "STANDARD")
+      const roomType = r.roomType || "STANDARD"
+      if (r.publicId) {
+        byPublicId.set(String(r.publicId), roomType)
+      }
+      if (r.number !== undefined && r.number !== null) {
+        byNumber.set(String(r.number), roomType)
+      }
     }
-    return map
+    return { roomTypeByPublicId: byPublicId, roomTypeByNumber: byNumber }
   }, [rooms])
 
   // Real BI KPIs (strictly zero-guarded, zero NaN, zero hardcoded fake deltas)
@@ -174,8 +206,9 @@ export function AnalyticsDashboard() {
         : 0
     const avgEventPrice = events.length > 0 ? eventRevenue / events.length : 0
     const avgRating =
-      feedbacks.length > 0
-        ? feedbacks.reduce((sum, f) => sum + (Number(f.rating) || 0), 0) / feedbacks.length
+      scopedFeedbacks.length > 0
+        ? scopedFeedbacks.reduce((sum, f) => sum + (Number(f.rating) || 0), 0) /
+          scopedFeedbacks.length
         : 0
     const activeLoyaltyCount = loyaltyAccounts.filter((a) => (Number(a.balance) || 0) > 0).length
 
@@ -190,7 +223,7 @@ export function AnalyticsDashboard() {
       activeLoyaltyCount,
       confirmedCount: confirmed.length,
     }
-  }, [events, feedbacks, filteredReservations, loyaltyAccounts, rooms.length])
+  }, [events, filteredReservations, loyaltyAccounts, rooms.length, scopedFeedbacks])
 
   // Dynamically constructed chart dataset based on user's Metric + GroupBy selection
   const constructedSeries: ChartDatum[] = useMemo(() => {
@@ -237,8 +270,10 @@ export function AnalyticsDashboard() {
         key = r.status || "PENDING"
       } else if (groupBy === "roomType") {
         key =
-          roomTypeByNumber.get(String(r.roomNumber ?? "")) ??
-          roomTypeByNumber.get(String(r.roomId ?? "")) ??
+          r.roomType ||
+          (r.roomPublicId ? roomTypeByPublicId.get(String(r.roomPublicId)) : undefined) ||
+          (r.roomId ? roomTypeByPublicId.get(String(r.roomId)) : undefined) ||
+          roomTypeByNumber.get(String(r.roomNumber ?? "")) ||
           "STANDARD"
       }
 
@@ -263,15 +298,17 @@ export function AnalyticsDashboard() {
     }))
 
     return groupBy === "date" ? entries.sort((a, b) => a.name.localeCompare(b.name)) : entries
-  }, [events, filteredReservations, groupBy, loyaltyAccounts, metric, roomTypeByNumber])
+  }, [events, filteredReservations, groupBy, loyaltyAccounts, metric, roomTypeByNumber, roomTypeByPublicId])
 
   // Secondary BI Charts: Revenue by Suite Category + Status Mix
   const revenueBySuiteCategory = useMemo(() => {
     const map = new Map<string, number>()
     for (const r of filteredReservations.filter((x) => x.status === "CONFIRMED")) {
       const cat =
-        roomTypeByNumber.get(String(r.roomNumber ?? "")) ??
-        roomTypeByNumber.get(String(r.roomId ?? "")) ??
+        r.roomType ||
+        (r.roomPublicId ? roomTypeByPublicId.get(String(r.roomPublicId)) : undefined) ||
+        (r.roomId ? roomTypeByPublicId.get(String(r.roomId)) : undefined) ||
+        roomTypeByNumber.get(String(r.roomNumber ?? "")) ||
         "STANDARD"
       map.set(cat, (map.get(cat) ?? 0) + (Number(r.totalPrice) || 0))
     }
@@ -279,7 +316,7 @@ export function AnalyticsDashboard() {
       name,
       revenue: Number(revenue.toFixed(2)),
     }))
-  }, [filteredReservations, roomTypeByNumber])
+  }, [filteredReservations, roomTypeByNumber, roomTypeByPublicId])
 
   const statusBreakdown = useMemo(() => {
     const counts = new Map<string, number>()
@@ -365,8 +402,8 @@ export function AnalyticsDashboard() {
             label="GUEST SATISFACTION"
             value={biMetrics.avgRating > 0 ? `${biMetrics.avgRating.toFixed(1)} / 5` : "—"}
             subtitle={
-              feedbacks.length > 0
-                ? `${feedbacks.length} verified reviews`
+              scopedFeedbacks.length > 0
+                ? `${scopedFeedbacks.length} verified reviews`
                 : "No guest reviews yet"
             }
             accent="default"

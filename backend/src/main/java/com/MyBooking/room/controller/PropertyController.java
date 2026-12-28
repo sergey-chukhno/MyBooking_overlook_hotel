@@ -1,5 +1,7 @@
 package com.MyBooking.room.controller;
 
+import com.MyBooking.common.security.HotelSecurityEvaluator;
+import com.MyBooking.common.security.UserPrincipal;
 import com.MyBooking.room.dto.PropertyAssignmentRequestDto;
 import com.MyBooking.room.dto.PropertyRequestDto;
 import com.MyBooking.room.dto.PropertyResponseDto;
@@ -8,6 +10,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,14 +21,32 @@ import java.util.UUID;
 public class PropertyController {
 
     private final PropertyService propertyService;
+    private final HotelSecurityEvaluator hotelSecurity;
 
-    public PropertyController(PropertyService propertyService) {
+    public PropertyController(PropertyService propertyService, HotelSecurityEvaluator hotelSecurity) {
         this.propertyService = propertyService;
+        this.hotelSecurity = hotelSecurity;
     }
 
     @GetMapping
     public ResponseEntity<List<PropertyResponseDto>> getActiveProperties() {
         return ResponseEntity.ok(propertyService.getActiveProperties());
+    }
+
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.isActiveEmployee(authentication) or @hotelSecurity.isReadOnlyAuditor(authentication)")
+    public ResponseEntity<List<PropertyResponseDto>> getMyProperties(Authentication authentication) {
+        if (hotelSecurity.isSuperAdmin(authentication) || hotelSecurity.isReadOnlyAuditor(authentication)) {
+            return ResponseEntity.ok(propertyService.getActiveProperties());
+        }
+        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal) {
+            return ResponseEntity.ok(propertyService.getActivePropertiesByIds(principal.getAssignedPropertyIds()));
+        }
+        if (authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_SUPER_ADMIN".equals(a.getAuthority()))) {
+            return ResponseEntity.ok(propertyService.getActiveProperties());
+        }
+        return ResponseEntity.ok(List.of());
     }
 
     @GetMapping("/all")

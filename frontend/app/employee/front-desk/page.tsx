@@ -89,6 +89,7 @@ export default function FrontDeskWorkspacePage() {
   const [filter, setFilter] = useState<DispatchFilter>("ALL")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [selectedBuilding, setSelectedBuilding] = useState<string>("all")
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
@@ -187,6 +188,14 @@ export default function FrontDeskWorkspacePage() {
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), [])
 
+  const roomByPublicId = useMemo(() => {
+    const map = new Map<string, Room>()
+    for (const r of rooms) {
+      map.set(r.publicId, r)
+    }
+    return map
+  }, [rooms])
+
   const roomByNumber = useMemo(() => {
     const map = new Map<string, Room>()
     for (const r of rooms) {
@@ -194,6 +203,19 @@ export default function FrontDeskWorkspacePage() {
     }
     return map
   }, [rooms])
+
+  const buildingOptions = useMemo(() => {
+    const set = new Set<string>()
+    for (const r of rooms) {
+      if (r.building) set.add(r.building)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [rooms])
+
+  const effectiveBuilding =
+    selectedBuilding !== "all" && buildingOptions.includes(selectedBuilding)
+      ? selectedBuilding
+      : "all"
 
   const stats = useMemo(() => {
     const confirmed = reservations.filter((r) => r.status === "CONFIRMED")
@@ -222,7 +244,9 @@ export default function FrontDeskWorkspacePage() {
 
     return filtered.map((r) => {
       const roomNumber = String(r.roomNumber ?? r.roomId ?? "—")
-      const matchedRoom = roomByNumber.get(roomNumber)
+      const matchedRoom =
+        (r.roomPublicId ? roomByPublicId.get(r.roomPublicId) : undefined) ??
+        roomByNumber.get(roomNumber)
       return {
         id: String(r.publicId ?? r.id),
         roomPublicId: matchedRoom?.publicId ?? "",
@@ -235,18 +259,20 @@ export default function FrontDeskWorkspacePage() {
         totalPrice: Number(r.totalPrice) || 0,
       }
     })
-  }, [filter, reservations, roomByNumber, todayIso])
+  }, [filter, reservations, roomByNumber, roomByPublicId, todayIso])
 
-  const floorTiles: FloorRoomTile[] = useMemo(
-    () =>
-      rooms.slice(0, 32).map((r) => ({
-        roomNumber: String(r.number ?? r.publicId.slice(0, 4)),
-        floor: deriveFloor(String(r.number ?? "101")),
-        status: mapStatusToKeycap(r.status),
-        suiteType: r.roomType,
-      })),
-    [rooms],
-  )
+  const floorTiles: FloorRoomTile[] = useMemo(() => {
+    const scoped =
+      effectiveBuilding === "all"
+        ? rooms
+        : rooms.filter((r) => r.building === effectiveBuilding)
+    return scoped.slice(0, 32).map((r) => ({
+      roomNumber: String(r.number ?? r.publicId.slice(0, 4)),
+      floor: r.floor !== null && r.floor !== undefined ? `F${r.floor}` : deriveFloor(String(r.number ?? "101")),
+      status: mapStatusToKeycap(r.status),
+      suiteType: r.building ? `${r.building} · ${r.roomType}` : r.roomType,
+    }))
+  }, [effectiveBuilding, rooms])
 
   const columns: EnterpriseColumnDef<DispatchRow>[] = useMemo(
     () => [
@@ -575,20 +601,39 @@ export default function FrontDeskWorkspacePage() {
               {/* Row 3: Live Suite Availability Matrix + Front Desk Briefings */}
               <div className="ds-fade-up grid grid-cols-1 gap-5 xl:grid-cols-12">
                 {floorTiles.length > 0 && (
-                  <FloorRoomGrid
-                    className="xl:col-span-8"
-                    title={
-                      locale === "fr"
-                        ? "DISPONIBILITÉ DES SUITES PAR ÉTAGE"
-                        : "LIVE SUITE READINESS BY FLOOR"
-                    }
-                    rooms={floorTiles}
-                    onSelectRoom={(tile) =>
-                      toast.info(`Room #${tile.roomNumber} (${tile.floor})`, {
-                        description: `${tile.suiteType ?? "Suite"} · Status: ${tile.status}`,
-                      })
-                    }
-                  />
+                  <div className="xl:col-span-8 space-y-3">
+                    {buildingOptions.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(["all", ...buildingOptions] as const).map((b) => (
+                          <button
+                            key={b}
+                            type="button"
+                            onClick={() => setSelectedBuilding(b)}
+                            className={`rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors ${
+                              effectiveBuilding === b
+                                ? "border-[#E08E45]/60 bg-[#E08E45]/18 text-foreground"
+                                : "border-border bg-card/70 text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {b === "all" ? (locale === "fr" ? "Tous bâtiments" : "All Buildings") : b}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <FloorRoomGrid
+                      title={
+                        locale === "fr"
+                          ? "DISPONIBILITÉ DES SUITES PAR ÉTAGE"
+                          : "LIVE SUITE READINESS BY FLOOR"
+                      }
+                      rooms={floorTiles}
+                      onSelectRoom={(tile) =>
+                        toast.info(`Room #${tile.roomNumber} (${tile.floor})`, {
+                          description: `${tile.suiteType ?? "Suite"} · Status: ${tile.status}`,
+                        })
+                      }
+                    />
+                  </div>
                 )}
 
                 <div

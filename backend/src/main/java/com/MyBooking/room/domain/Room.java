@@ -11,7 +11,11 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "room", schema = "room")
+@Table(
+    name = "room",
+    schema = "room",
+    uniqueConstraints = @UniqueConstraint(name = "uq_room_property_number", columnNames = {"property_id", "number"})
+)
 @EntityListeners(PublicIdEntityListener.class)
 public class Room implements PublicIdentifiable {
     
@@ -28,7 +32,7 @@ public class Room implements PublicIdentifiable {
     
     @NotBlank(message = "Room number is required")
     @Size(max = 20, message = "Room number must not exceed 20 characters")
-    @Column(name = "number", nullable = false, unique = true, length = 20)
+    @Column(name = "number", nullable = false, length = 20)
     private String number;
     
     @NotNull(message = "Room type is required")
@@ -64,6 +68,29 @@ public class Room implements PublicIdentifiable {
     @Size(max = 255, message = "Equipment must not exceed 255 characters")
     @Column(name = "equipment", length = 255)
     private String equipment;
+
+    @Size(max = 64, message = "Building must not exceed 64 characters")
+    @Column(name = "building", length = 64)
+    private String building;
+
+    @Size(max = 64, message = "Wing must not exceed 64 characters")
+    @Column(name = "wing", length = 64)
+    private String wing;
+
+    @Min(value = -5, message = "Floor must be at least -5")
+    @Max(value = 200, message = "Floor must not exceed 200")
+    @Column(name = "floor")
+    private Integer floor;
+
+    @DecimalMin(value = "0.01", message = "Room area must be greater than 0")
+    @DecimalMax(value = "9999.99", message = "Room area must not exceed 9999.99")
+    @Digits(integer = 4, fraction = 2, message = "Room area must have at most 4 integer digits and 2 decimal places")
+    @Column(name = "area_sqm", precision = 6, scale = 2)
+    private BigDecimal areaSqm;
+
+    @Size(max = 100, message = "Bed configuration must not exceed 100 characters")
+    @Column(name = "bed_configuration", length = 100)
+    private String bedConfiguration;
     
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -123,6 +150,21 @@ public class Room implements PublicIdentifiable {
     
     public String getEquipment() { return equipment; }
     public void setEquipment(String equipment) { this.equipment = equipment; }
+
+    public String getBuilding() { return building; }
+    public void setBuilding(String building) { this.building = building; }
+
+    public String getWing() { return wing; }
+    public void setWing(String wing) { this.wing = wing; }
+
+    public Integer getFloor() { return floor; }
+    public void setFloor(Integer floor) { this.floor = floor; }
+
+    public BigDecimal getAreaSqm() { return areaSqm; }
+    public void setAreaSqm(BigDecimal areaSqm) { this.areaSqm = areaSqm; }
+
+    public String getBedConfiguration() { return bedConfiguration; }
+    public void setBedConfiguration(String bedConfiguration) { this.bedConfiguration = bedConfiguration; }
     
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

@@ -51,6 +51,8 @@ import {
 } from "@/lib/rbac";
 
 export const DASHBOARD_UPSTREAM_TIMEOUT_MS = 10_000;
+const UUID_PROPERTY_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface DashboardComposerOptions {
   fetchImpl?: typeof fetch;
@@ -498,6 +500,14 @@ export async function composeAdminDashboard(
     timeoutMs,
   };
 
+  // Only forward explicit propertyPublicId for global-scope roles; non-global managers
+  // are scoped strictly by Spring Boot's principal.getAssignedPropertyIds() so
+  // AuthProvider's default activeList[0] never shows another hotel's rooms.
+  const roomPropertyParam =
+    isGlobalScopeRole(ctx.role) && ctx.propertyId && UUID_PROPERTY_RE.test(ctx.propertyId)
+      ? `&propertyPublicId=${encodeURIComponent(ctx.propertyId)}`
+      : "";
+
   const fanoutStart = performance.now();
   const [
     reservationsOut,
@@ -521,7 +531,10 @@ export async function composeAdminDashboard(
     fetchValidatedSlice({
       ...baseParams,
       enabled: (scope === "command" || scope === "analytics") && canViewRooms(ctx.role),
-      path: scope === "analytics" ? "/api/rooms?page=0&size=500" : "/api/rooms?page=0&size=250",
+      path:
+        scope === "analytics"
+          ? `/api/rooms/employee/search?page=0&size=500${roomPropertyParam}`
+          : `/api/rooms/employee/search?page=0&size=250${roomPropertyParam}`,
       schema: RoomItemSchema,
     }),
     fetchValidatedSlice({
@@ -680,6 +693,14 @@ export async function composeStaffDashboard(
     timeoutMs,
   };
 
+  // Only forward explicit propertyPublicId for global-scope roles; non-global staff
+  // are scoped strictly by Spring Boot's principal.getAssignedPropertyIds() so
+  // AuthProvider's default activeList[0] never triggers 403 for Property 2+ staff.
+  const roomPropertyParam =
+    isGlobalScopeRole(ctx.role) && ctx.propertyId && UUID_PROPERTY_RE.test(ctx.propertyId)
+      ? `&propertyPublicId=${encodeURIComponent(ctx.propertyId)}`
+      : "";
+
   const fanoutStart = performance.now();
   const [
     roomsOut,
@@ -693,7 +714,7 @@ export async function composeStaffDashboard(
     fetchValidatedSlice({
       ...baseParams,
       enabled: true,
-      path: "/api/rooms/employee/search?page=0&size=250",
+      path: `/api/rooms/employee/search?page=0&size=250${roomPropertyParam}`,
       schema: RoomItemSchema,
     }),
     fetchValidatedSlice({

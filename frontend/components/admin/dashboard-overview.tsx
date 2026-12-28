@@ -112,7 +112,9 @@ export function DashboardOverview() {
   const [rooms, setRooms] = useState<Room[]>([])
   const [events, setEvents] = useState<Event[]>([])
   const [users, setUsers] = useState<User[]>([])
-  const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0)
+  const [feedbacks, setFeedbacks] = useState<Feedback[]>([])
+  const [roomsSectionOk, setRoomsSectionOk] = useState(false)
+  const [reservationsSectionOk, setReservationsSectionOk] = useState(false)
   const [failedSourcesCount, setFailedSourcesCount] = useState(0)
 
   const fetchDashboardData = useCallback(async () => {
@@ -140,10 +142,9 @@ export function DashboardOverview() {
       setRooms(payload.data.rooms as unknown as Room[])
       setEvents(payload.data.events as unknown as Event[])
       setUsers(payload.data.users as unknown as User[])
-      const feedbacks = payload.data.feedback as unknown as Feedback[]
-      setPendingFeedbackCount(
-        feedbacks.filter((f) => !f.replies || f.replies.length === 0).length,
-      )
+      setFeedbacks(payload.data.feedback as unknown as Feedback[])
+      setRoomsSectionOk(payload.sections.rooms.status === "ok")
+      setReservationsSectionOk(payload.sections.reservations.status === "ok")
       setFailedSourcesCount(failedCount)
     } catch {
       setError("Failed to load executive dashboard data from backend.")
@@ -156,8 +157,37 @@ export function DashboardOverview() {
     void fetchDashboardData()
   }, [fetchDashboardData, activePropertyPublicId])
 
+  const scopedRoomPublicIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const r of rooms) {
+      if (r.publicId) ids.add(r.publicId)
+    }
+    return ids
+  }, [rooms])
+
+  const scopedReservations = useMemo(() => {
+    if (!roomsSectionOk) return reservations
+    return reservations.filter((r) => Boolean(r.roomPublicId && scopedRoomPublicIds.has(r.roomPublicId)))
+  }, [reservations, roomsSectionOk, scopedRoomPublicIds])
+
+  const scopedPendingFeedbackCount = useMemo(() => {
+    const relevantFeedbacks =
+      roomsSectionOk && reservationsSectionOk
+        ? (() => {
+            const resIds = new Set<string>()
+            for (const r of scopedReservations) {
+              if (r.publicId) resIds.add(r.publicId)
+            }
+            return feedbacks.filter((f) =>
+              Boolean(f.reservationPublicId && resIds.has(f.reservationPublicId)),
+            )
+          })()
+        : feedbacks
+    return relevantFeedbacks.filter((f) => !f.replies || f.replies.length === 0).length
+  }, [feedbacks, reservationsSectionOk, roomsSectionOk, scopedReservations])
+
   const metrics = useMemo(() => {
-    const confirmed = reservations.filter((r) => r.status === "CONFIRMED")
+    const confirmed = scopedReservations.filter((r) => r.status === "CONFIRMED")
     const roomRevenue = confirmed.reduce((sum, r) => sum + (Number(r.totalPrice) || 0), 0)
     const eventRevenue = events.reduce((sum, e) => sum + (Number(e.price) || 0), 0)
     const totalRevenue = roomRevenue + eventRevenue
@@ -177,7 +207,7 @@ export function DashboardOverview() {
 
     const weekAgo = new Date()
     weekAgo.setDate(weekAgo.getDate() - 7)
-    const recentBookings = reservations.filter(
+    const recentBookings = scopedReservations.filter(
       (r) => r.createdAt && new Date(r.createdAt) >= weekAgo,
     ).length
 
@@ -222,13 +252,16 @@ export function DashboardOverview() {
       revenueSeries,
       sparkline,
     }
-  }, [events, reservations, rooms, users])
+  }, [events, rooms, scopedReservations, users])
 
   const floorTiles: FloorRoomTile[] = useMemo(
     () =>
       rooms.slice(0, 32).map((room) => ({
         roomNumber: String(room.number ?? room.id),
-        floor: deriveFloorLabel(String(room.number ?? "101")),
+        floor:
+          room.floor !== null && room.floor !== undefined
+            ? `F${room.floor}`
+            : deriveFloorLabel(String(room.number ?? "101")),
         status: mapRoomStatusToKeycap(room.status),
         suiteType: room.roomType,
       })),
@@ -237,7 +270,7 @@ export function DashboardOverview() {
 
   const ledgerRows: ReservationLedgerRow[] = useMemo(
     () =>
-      reservations.slice(0, 50).map((r) => ({
+      scopedReservations.slice(0, 50).map((r) => ({
         id: String(r.publicId ?? r.id),
         roomNumber: String(r.roomNumber ?? r.roomId ?? "—"),
         guestName: r.clientName ?? r.clientEmail ?? `Client #${r.clientId ?? "—"}`,
@@ -247,7 +280,7 @@ export function DashboardOverview() {
         totalPrice: Number(r.totalPrice) || 0,
         currency: r.currency ?? "USD",
       })),
-    [reservations],
+    [scopedReservations],
   )
 
   const ledgerColumns: EnterpriseColumnDef<ReservationLedgerRow>[] = useMemo(
@@ -494,7 +527,9 @@ export function DashboardOverview() {
           value={`$${metrics.totalRevenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           subtitle={
             allowEvents && events.length > 0 && allowReservations
-              ? `Rooms $${metrics.roomRevenue.toFixed(0)} · Events $${metrics.eventRevenue.toFixed(0)}`
+              ? locale === "fr"
+                ? `Chambres $${metrics.roomRevenue.toFixed(0)} · Événements chaîne $${metrics.eventRevenue.toFixed(0)}`
+                : `Rooms $${metrics.roomRevenue.toFixed(0)} · Chain events $${metrics.eventRevenue.toFixed(0)}`
               : metrics.adr > 0
                 ? `Avg $${metrics.adr.toFixed(0)} / stay`
                 : locale === "fr"
@@ -522,7 +557,7 @@ export function DashboardOverview() {
           <BentoKpiCard
             label={locale === "fr" ? "UTILISATEURS & STAFF" : "ACCOUNTS & STAFF"}
             value={metrics.totalUsers}
-            subtitle={`${metrics.clientCount} clients · ${metrics.staffCount} staff`}
+            subtitle={`${metrics.clientCount} clients · ${metrics.staffCount} staff (${locale === "fr" ? "chaîne" : "chain-wide"})`}
             accent="default"
             loading={loading}
             icon={<Users className="h-4 w-4" />}
@@ -547,7 +582,7 @@ export function DashboardOverview() {
           deltaDirection={failedSourcesCount === 0 ? "neutral" : "down"}
           subtitle={
             allowFeedback
-              ? `${pendingFeedbackCount} ${locale === "fr" ? "avis en attente" : "pending reviews"}`
+              ? `${scopedPendingFeedbackCount} ${locale === "fr" ? "avis en attente" : "pending reviews"}`
               : `${metrics.totalRooms} ${locale === "fr" ? "chambres suivies" : "tracked suites"}`
           }
           accent={failedSourcesCount === 0 ? "emerald" : "amber"}

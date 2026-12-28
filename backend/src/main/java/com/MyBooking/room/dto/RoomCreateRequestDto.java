@@ -3,11 +3,12 @@ package com.MyBooking.room.dto;
 import com.MyBooking.room.domain.RoomType;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import java.util.UUID;
 
 public class RoomCreateRequestDto {
     
     @NotBlank(message = "Room number is required")
-    @Size(min = 1, max = 10, message = "Room number must be between 1 and 10 characters")
+    @Size(min = 1, max = 20, message = "Room number must be between 1 and 20 characters")
     private String number;
     
     @NotNull(message = "Room type is required")
@@ -28,6 +29,26 @@ public class RoomCreateRequestDto {
     
     @Size(max = 500, message = "Description must not exceed 500 characters")
     private String description;
+
+    private UUID propertyPublicId;
+
+    @Size(max = 64, message = "Building must not exceed 64 characters")
+    private String building;
+
+    @Size(max = 64, message = "Wing must not exceed 64 characters")
+    private String wing;
+
+    @Min(value = -5, message = "Floor must be at least -5")
+    @Max(value = 200, message = "Floor must not exceed 200")
+    private Integer floor;
+
+    @DecimalMin(value = "0.01", message = "Room area must be greater than 0")
+    @DecimalMax(value = "9999.99", message = "Room area must not exceed 9999.99")
+    @Digits(integer = 4, fraction = 2, message = "Room area must have at most 4 integer digits and 2 decimal places")
+    private BigDecimal areaSqm;
+
+    @Size(max = 100, message = "Bed configuration must not exceed 100 characters")
+    private String bedConfiguration;
     
     // Constructors
     public RoomCreateRequestDto() {}
@@ -60,4 +81,22 @@ public class RoomCreateRequestDto {
     
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public UUID getPropertyPublicId() { return propertyPublicId; }
+    public void setPropertyPublicId(UUID propertyPublicId) { this.propertyPublicId = propertyPublicId; }
+
+    public String getBuilding() { return building; }
+    public void setBuilding(String building) { this.building = building; }
+
+    public String getWing() { return wing; }
+    public void setWing(String wing) { this.wing = wing; }
+
+    public Integer getFloor() { return floor; }
+    public void setFloor(Integer floor) { this.floor = floor; }
+
+    public BigDecimal getAreaSqm() { return areaSqm; }
+    public void setAreaSqm(BigDecimal areaSqm) { this.areaSqm = areaSqm; }
+
+    public String getBedConfiguration() { return bedConfiguration; }
+    public void setBedConfiguration(String bedConfiguration) { this.bedConfiguration = bedConfiguration; }
 }

@@ -7,6 +7,7 @@ import com.MyBooking.auth.domain.Role;
 import com.MyBooking.common.port.ReservationLookupPort;
 import com.MyBooking.common.port.UserIdentityPort;
 import com.MyBooking.common.exception.BusinessRuleException;
+import com.MyBooking.common.exception.ConflictException;
 import com.MyBooking.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,7 +104,7 @@ class RoomServiceTest {
         Integer capacity = 1;
         String description = "Single room";
         
-        when(roomRepository.existsByNumber(number)).thenReturn(false);
+        when(roomRepository.existsByPropertyIdAndNumber(1L, number)).thenReturn(false);
         when(roomRepository.save(any(Room.class))).thenReturn(testRoom);
         
         // When
@@ -114,24 +115,111 @@ class RoomServiceTest {
         assertThat(result.getNumber()).isEqualTo("101");
         assertThat(result.getStatus()).isEqualTo(RoomStatus.AVAILABLE);
         
-        verify(roomRepository).existsByNumber(number);
+        verify(roomRepository).existsByPropertyIdAndNumber(1L, number);
         verify(roomRepository).save(any(Room.class));
     }
     
     @Test
-    void createRoom_WithExistingNumber_ShouldThrowBusinessRuleException() {
+    void createRoom_WithExistingNumber_ShouldThrowConflictException() {
         // Given
         String number = "101";
-        when(roomRepository.existsByNumber(number)).thenReturn(true);
+        when(roomRepository.existsByPropertyIdAndNumber(1L, number)).thenReturn(true);
         
         // When & Then
         assertThatThrownBy(() -> roomService.createRoom(number, RoomType.SINGLE, 
             BigDecimal.valueOf(100.00), "USD", 1, "Description"))
+            .isInstanceOf(ConflictException.class)
             .isInstanceOf(BusinessRuleException.class)
             .hasMessage("Room number already exists: " + number);
         
-        verify(roomRepository).existsByNumber(number);
+        verify(roomRepository).existsByPropertyIdAndNumber(1L, number);
         verify(roomRepository, never()).save(any(Room.class));
+    }
+
+    @Test
+    void createRoom_WithSameNumberInDifferentPropertyAndHierarchy_ShouldSucceed() {
+        when(roomRepository.existsByPropertyIdAndNumber(2L, "101")).thenReturn(false);
+        when(roomRepository.save(any(Room.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Room result = roomService.createRoom(
+            2L, "101", RoomType.DELUXE, BigDecimal.valueOf(280.00), "EUR", 2,
+            "Annex suite", "Alpine Annex", "North Wing", 1,
+            new BigDecimal("48.50"), "1 King Bed"
+        );
+
+        assertThat(result.getPropertyId()).isEqualTo(2L);
+        assertThat(result.getNumber()).isEqualTo("101");
+        assertThat(result.getBuilding()).isEqualTo("Alpine Annex");
+        assertThat(result.getWing()).isEqualTo("North Wing");
+        assertThat(result.getFloor()).isEqualTo(1);
+        assertThat(result.getAreaSqm()).isEqualByComparingTo("48.50");
+        assertThat(result.getBedConfiguration()).isEqualTo("1 King Bed");
+        verify(roomRepository).existsByPropertyIdAndNumber(2L, "101");
+    }
+
+    @Test
+    void createRoom_ShouldTrimNumberAndUppercaseCurrency() {
+        when(roomRepository.existsByPropertyIdAndNumber(1L, "105")).thenReturn(false);
+        when(roomRepository.save(any(Room.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Room result = roomService.createRoom(
+            1L, " 105 ", RoomType.DOUBLE, BigDecimal.valueOf(190.00), "eur", 2,
+            "Trimmed suite", "Main Lodge", "East", 1, new BigDecimal("35.00"), "1 Queen"
+        );
+
+        assertThat(result.getNumber()).isEqualTo("105");
+        assertThat(result.getCurrency()).isEqualTo("EUR");
+        verify(roomRepository).existsByPropertyIdAndNumber(1L, "105");
+    }
+
+    @Test
+    void createRoom_WithInvalidHierarchyFields_ShouldThrowBusinessRuleExceptionNotConflict() {
+        assertThatThrownBy(() -> roomService.createRoom(
+            1L, "106", RoomType.SINGLE, BigDecimal.valueOf(120.00), "EUR", 1,
+            "Bad area", "Main Lodge", null, 1, BigDecimal.ZERO, null
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .isNotInstanceOf(ConflictException.class)
+            .hasMessageContaining("Room area must be between 0.01 and 9999.99");
+
+        assertThatThrownBy(() -> roomService.createRoom(
+            1L, "106", RoomType.SINGLE, BigDecimal.valueOf(120.00), "EUR", 1,
+            "Overflow area", "Main Lodge", null, 1, new BigDecimal("10000.00"), null
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .isNotInstanceOf(ConflictException.class)
+            .hasMessageContaining("Room area must be between 0.01 and 9999.99");
+
+        assertThatThrownBy(() -> roomService.createRoom(
+            1L, "106", RoomType.SINGLE, BigDecimal.valueOf(120.00), "EUR", 1,
+            "Excess precision area", "Main Lodge", null, 1, new BigDecimal("42.555"), null
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .isNotInstanceOf(ConflictException.class)
+            .hasMessageContaining("Room area must be between 0.01 and 9999.99");
+
+        assertThatThrownBy(() -> roomService.createRoom(
+            1L, "106", RoomType.SINGLE, BigDecimal.valueOf(120.00), "EUR", 1,
+            "Bad floor", "Main Lodge", null, 250, new BigDecimal("20.00"), null
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .isNotInstanceOf(ConflictException.class)
+            .hasMessageContaining("Floor must be between -5 and 200");
+    }
+
+    @Test
+    void createRoom_WithNonUniqueDataIntegrityError_ShouldRethrowOriginalException() {
+        when(roomRepository.existsByPropertyIdAndNumber(1L, "107")).thenReturn(false);
+        org.springframework.dao.DataIntegrityViolationException checkErr =
+            new org.springframework.dao.DataIntegrityViolationException("violates check constraint chk_room_area_sqm_positive");
+        when(roomRepository.save(any(Room.class))).thenThrow(checkErr);
+
+        assertThatThrownBy(() -> roomService.createRoom(
+            1L, "107", RoomType.SINGLE, BigDecimal.valueOf(120.00), "EUR", 1,
+            "DB check fail", "Main Lodge", null, 1, new BigDecimal("20.00"), null
+        ))
+            .isSameAs(checkErr)
+            .isNotInstanceOf(ConflictException.class);
     }
     
     @Test
@@ -166,7 +254,7 @@ class RoomServiceTest {
         Long roomId = 1L;
         String newNumber = "102";
         when(roomRepository.findByIdForUpdate(roomId)).thenReturn(Optional.of(testRoom));
-        when(roomRepository.existsByNumber(newNumber)).thenReturn(false);
+        when(roomRepository.existsByPropertyIdAndNumber(1L, newNumber)).thenReturn(false);
         when(roomRepository.save(any(Room.class))).thenReturn(testRoom);
         
         // When
@@ -176,7 +264,7 @@ class RoomServiceTest {
         // Then
         assertThat(result).isNotNull();
         verify(roomRepository).findByIdForUpdate(roomId);
-        verify(roomRepository).existsByNumber(newNumber);
+        verify(roomRepository).existsByPropertyIdAndNumber(1L, newNumber);
         verify(roomRepository).save(testRoom);
     }
     

@@ -6,10 +6,13 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowLeft,
   BedDouble,
+  Building2,
   CalendarDays,
   CheckCircle2,
   Gift,
+  Layers,
   Lock,
+  Maximize2,
   Sparkles,
   Users,
   XCircle,
@@ -300,10 +303,41 @@ function RoomDetailsContent() {
                         {suiteTitle}
                       </h1>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {room.propertyCode && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
+                            <Building2 className="h-3 w-3 text-[var(--accent-copper)]" />
+                            {room.propertyCode}
+                            {room.propertyName ? ` · ${room.propertyName}` : ""}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
                           <Users className="h-3.5 w-3.5" />
                           Up to {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
                         </span>
+                        {(room.building || room.wing || (room.floor !== null && room.floor !== undefined)) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                            <Layers className="h-3.5 w-3.5" />
+                            {[
+                              room.building,
+                              room.wing,
+                              room.floor !== null && room.floor !== undefined ? `Floor ${room.floor}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                        {room.areaSqm !== null && room.areaSqm !== undefined && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono tabular-nums">
+                            <Maximize2 className="h-3 w-3" />
+                            {room.areaSqm} m²
+                          </span>
+                        )}
+                        {room.bedConfiguration && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                            <BedDouble className="h-3.5 w-3.5" />
+                            {room.bedConfiguration}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono font-semibold tabular-nums text-foreground">
                           {formatMoney(room.price, room.currency)} / night
                         </span>

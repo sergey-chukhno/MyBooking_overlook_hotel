@@ -377,4 +377,47 @@ class RoomRepositoryTest {
         assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getTotalPages()).isEqualTo(3);
     }
+
+    @Test
+    void testMultiPropertyCompositeUniquenessAndHierarchyQueries() {
+        Room annexRoom101 = new Room("101", RoomType.DELUXE, 2, new BigDecimal("260.00"), "EUR", RoomStatus.AVAILABLE);
+        annexRoom101.setPropertyId(2L);
+        annexRoom101.setBuilding("Alpine Annex");
+        annexRoom101.setWing("North Ridge");
+        annexRoom101.setFloor(1);
+        entityManager.persistAndFlush(annexRoom101);
+
+        singleRoom.setBuilding("Main Lodge");
+        singleRoom.setWing("West");
+        singleRoom.setFloor(1);
+        entityManager.persistAndFlush(singleRoom);
+
+        assertThat(roomRepository.existsByPropertyIdAndNumber(1L, "101")).isTrue();
+        assertThat(roomRepository.existsByPropertyIdAndNumber(2L, "101")).isTrue();
+        assertThat(roomRepository.existsByPropertyIdAndNumber(2L, "102")).isFalse();
+
+        assertThat(roomRepository.findByPropertyIdAndNumber(2L, "101"))
+            .isPresent()
+            .get()
+            .extracting(Room::getBuilding)
+            .isEqualTo("Alpine Annex");
+
+        Page<Room> hierarchyPage = roomRepository.findByHierarchyCriteria(
+            2L, "alpine annex", "north ridge", 1, null, null, null, null, PageRequest.of(0, 10)
+        );
+        assertThat(hierarchyPage.getContent()).hasSize(1);
+        assertThat(hierarchyPage.getContent().get(0).getPropertyId()).isEqualTo(2L);
+        assertThat(hierarchyPage.getContent().get(0).getNumber()).isEqualTo("101");
+
+        Page<Room> nullFilterPage = roomRepository.findByHierarchyCriteria(
+            null, null, null, null, null, null, null, null, PageRequest.of(0, 20)
+        );
+        assertThat(nullFilterPage.getTotalElements()).isEqualTo(7);
+
+        Page<Room> staffPage = roomRepository.searchRoomsForProperties(
+            java.util.Set.of(2L), null, "alpine annex", null, 1, null, null, PageRequest.of(0, 10)
+        );
+        assertThat(staffPage.getContent()).hasSize(1);
+        assertThat(staffPage.getContent().get(0).getNumber()).isEqualTo("101");
+    }
 }

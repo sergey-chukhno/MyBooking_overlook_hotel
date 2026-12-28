@@ -222,4 +222,39 @@ class RoomTest {
                         .map(Enum::name)
                         .collect(java.util.stream.Collectors.toSet())));
     }
+
+    @Test
+    void testHierarchyFieldsValidation() {
+        room.setBuilding("Main Lodge");
+        room.setWing("West Terrace");
+        room.setFloor(2);
+        room.setAreaSqm(new BigDecimal("42.50"));
+        room.setBedConfiguration("1 King Bed");
+        assertTrue(validator.validate(room).isEmpty());
+
+        room.setBuilding("B".repeat(65));
+        assertFalse(validator.validate(room).isEmpty());
+        room.setBuilding("Main Lodge");
+
+        room.setWing("W".repeat(65));
+        assertFalse(validator.validate(room).isEmpty());
+        room.setWing("West Terrace");
+
+        room.setFloor(-6);
+        assertFalse(validator.validate(room).isEmpty());
+        room.setFloor(201);
+        assertFalse(validator.validate(room).isEmpty());
+        room.setFloor(2);
+
+        room.setAreaSqm(BigDecimal.ZERO);
+        assertFalse(validator.validate(room).isEmpty());
+        room.setAreaSqm(new BigDecimal("10000.00"));
+        assertFalse(validator.validate(room).isEmpty());
+        room.setAreaSqm(new BigDecimal("42.555"));
+        assertFalse(validator.validate(room).isEmpty());
+        room.setAreaSqm(new BigDecimal("42.50"));
+
+        room.setBedConfiguration("C".repeat(101));
+        assertFalse(validator.validate(room).isEmpty());
+    }
 }

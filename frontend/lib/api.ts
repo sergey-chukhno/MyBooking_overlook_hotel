@@ -386,10 +386,13 @@ export interface User {
   updatedAt: string
 }
 
-// Room interface (UUIDv7 publicId)
+// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy)
 export interface Room {
   publicId: string
   id?: string
+  propertyPublicId?: string
+  propertyCode?: string
+  propertyName?: string
   number: string
   roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
   capacity: number
@@ -398,6 +401,11 @@ export interface Room {
   status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
   description?: string
   equipment?: string
+  building?: string | null
+  wing?: string | null
+  floor?: number | null
+  areaSqm?: number | null
+  bedConfiguration?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -422,12 +430,34 @@ export interface RoomPhoto {
 
 // Create Room Request interface
 export interface CreateRoomRequest {
+  propertyPublicId?: string
   number: string
   roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
   capacity: number
   price: number
   currency: string
   description?: string
+  building?: string
+  wing?: string
+  floor?: number
+  areaSqm?: number
+  bedConfiguration?: string
+}
+
+// Update Room Request interface (narrow RoomUpdateRequestDto — no id/publicId/propertyPublicId)
+export interface UpdateRoomRequest {
+  number: string
+  roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
+  capacity: number
+  price: number
+  currency: string
+  status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+  description?: string
+  building?: string | null
+  wing?: string | null
+  floor?: number | null
+  areaSqm?: number | null
+  bedConfiguration?: string | null
 }
 
 // Add Room Photo Request interface

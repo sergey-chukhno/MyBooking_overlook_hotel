@@ -12,6 +12,7 @@ import com.MyBooking.room.repository.PropertyRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -37,6 +38,17 @@ public class PropertyService {
     @Transactional(readOnly = true)
     public List<PropertyResponseDto> getActiveProperties() {
         return propertyRepository.findByActiveTrueOrderByIdAsc()
+                .stream()
+                .map(PropertyResponseDto::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PropertyResponseDto> getActivePropertiesByIds(Collection<Long> propertyIds) {
+        if (propertyIds == null || propertyIds.isEmpty()) {
+            return List.of();
+        }
+        return propertyRepository.findByIdInAndActiveTrueOrderByIdAsc(propertyIds)
                 .stream()
                 .map(PropertyResponseDto::from)
                 .toList();

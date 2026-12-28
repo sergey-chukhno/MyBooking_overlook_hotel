@@ -226,4 +226,39 @@ class MultiPropertyTenancySecurityTest {
         Authentication refreshedStaffAuth = authFor(staffProp1User, Department.FRONT_DESK, true);
         assertThat(hotelSecurityEvaluator.hasPropertyAccess(refreshedStaffAuth, property2.getId())).isTrue();
     }
+
+    @Test
+    @DisplayName("P4-W4-T01: GET /api/properties/mine returns only authorized properties per role and denies CLIENT/anonymous")
+    void getMyProperties_ShouldReturnOnlyAuthorizedPropertiesAndEnforceAuth() throws Exception {
+        // Anonymous -> 401
+        mockMvc.perform(get("/api/properties/mine"))
+                .andExpect(status().isUnauthorized());
+
+        // CLIENT -> 403
+        mockMvc.perform(get("/api/properties/mine")
+                        .with(authentication(authFor(clientUser, null, false))))
+                .andExpect(status().isForbidden());
+
+        // Unassigned staff -> 200 with empty list
+        mockMvc.perform(get("/api/properties/mine")
+                        .with(authentication(authFor(staffUnassignedUser, Department.HOUSEKEEPING, true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Property-1 staff -> 200 containing strictly property1 (no property2 leak, no Long id)
+        mockMvc.perform(get("/api/properties/mine")
+                        .with(authentication(authFor(staffProp1User, Department.FRONT_DESK, true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].publicId").value(property1.getPublicId().toString()))
+                .andExpect(jsonPath("$[0].id").doesNotExist());
+
+        // ADMIN -> 200 containing both property1 and property2
+        mockMvc.perform(get("/api/properties/mine")
+                        .with(authentication(authFor(adminUser, Department.ALL, true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].publicId", org.hamcrest.Matchers.hasItems(
+                        property1.getPublicId().toString(),
+                        property2.getPublicId().toString())));
+    }
 }

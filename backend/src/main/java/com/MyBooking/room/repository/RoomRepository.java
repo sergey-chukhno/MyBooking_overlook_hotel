@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -51,6 +52,73 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
      * @return true if room exists, false otherwise
      */
     boolean existsByNumber(String number);
+
+    Optional<Room> findByPropertyIdAndNumber(Long propertyId, String number);
+
+    boolean existsByPropertyIdAndNumber(Long propertyId, String number);
+
+    @Query("SELECT r FROM Room r WHERE " +
+           "(:propertyId IS NULL OR r.propertyId = :propertyId) AND " +
+           "(:buildingLower IS NULL OR LOWER(r.building) = :buildingLower) AND " +
+           "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
+           "(:floor IS NULL OR r.floor = :floor) AND " +
+           "(:roomType IS NULL OR r.roomType = :roomType) AND " +
+           "(:minCapacity IS NULL OR r.capacity >= :minCapacity) AND " +
+           "(:maxPrice IS NULL OR r.price <= :maxPrice) AND " +
+           "(:status IS NULL OR r.status = :status)")
+    Page<Room> findByHierarchyCriteria(
+            @Param("propertyId") Long propertyId,
+            @Param("buildingLower") String buildingLower,
+            @Param("wingLower") String wingLower,
+            @Param("floor") Integer floor,
+            @Param("roomType") RoomType roomType,
+            @Param("minCapacity") Integer minCapacity,
+            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("status") RoomStatus status,
+            Pageable pageable
+    );
+
+    @Query("SELECT r FROM Room r WHERE r.status != 'OUT_OF_SERVICE' AND " +
+           "(:propertyId IS NULL OR r.propertyId = :propertyId) AND " +
+           "(:buildingLower IS NULL OR LOWER(r.building) = :buildingLower) AND " +
+           "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
+           "(:floor IS NULL OR r.floor = :floor) AND " +
+           "(:roomType IS NULL OR r.roomType = :roomType) AND " +
+           "(:minCapacity IS NULL OR r.capacity >= :minCapacity) AND " +
+           "(:maxPrice IS NULL OR r.price <= :maxPrice) AND " +
+           "r.id NOT IN (SELECT res.room.id FROM Reservation res WHERE " +
+           "res.status = 'CONFIRMED' AND " +
+           "(res.checkIn < :checkOut AND res.checkOut > :checkIn))")
+    Page<Room> findAvailableRoomsForDateRangeWithHierarchy(
+            @Param("checkIn") LocalDate checkIn,
+            @Param("checkOut") LocalDate checkOut,
+            @Param("propertyId") Long propertyId,
+            @Param("buildingLower") String buildingLower,
+            @Param("wingLower") String wingLower,
+            @Param("floor") Integer floor,
+            @Param("roomType") RoomType roomType,
+            @Param("minCapacity") Integer minCapacity,
+            @Param("maxPrice") BigDecimal maxPrice,
+            Pageable pageable
+    );
+
+    @Query("SELECT r FROM Room r WHERE r.propertyId IN :propertyIds AND " +
+           "(:number IS NULL OR r.number = :number) AND " +
+           "(:buildingLower IS NULL OR LOWER(r.building) = :buildingLower) AND " +
+           "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
+           "(:floor IS NULL OR r.floor = :floor) AND " +
+           "(:status IS NULL OR r.status = :status) AND " +
+           "(:roomType IS NULL OR r.roomType = :roomType)")
+    Page<Room> searchRoomsForProperties(
+            @Param("propertyIds") Set<Long> propertyIds,
+            @Param("number") String number,
+            @Param("buildingLower") String buildingLower,
+            @Param("wingLower") String wingLower,
+            @Param("floor") Integer floor,
+            @Param("status") RoomStatus status,
+            @Param("roomType") RoomType roomType,
+            Pageable pageable
+    );
 
     /**
      * Find rooms by room type.

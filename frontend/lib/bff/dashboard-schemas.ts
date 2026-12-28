@@ -54,6 +54,9 @@ export type MeProfile = z.infer<typeof MeProfileSchema>;
 
 export const RoomItemSchema = z.looseObject({
   publicId: z.string().min(1),
+  propertyPublicId: z.string().nullish(),
+  propertyCode: z.string().nullish(),
+  propertyName: z.string().nullish(),
   number: z.union([z.string(), z.number()]).nullish(),
   roomType: z.string().nullish(),
   capacity: nullableNumber,
@@ -62,6 +65,11 @@ export const RoomItemSchema = z.looseObject({
   status: z.string().nullish(),
   description: z.string().nullish(),
   equipment: z.string().nullish(),
+  building: z.string().nullish(),
+  wing: z.string().nullish(),
+  floor: nullableNumber,
+  areaSqm: nullableNumber,
+  bedConfiguration: z.string().nullish(),
 });
 
 export const ReservationItemSchema = z.looseObject({
