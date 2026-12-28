@@ -15,6 +15,24 @@ export function PropertySwitcher({ className = "" }: PropertySwitcherProps) {
     return null
   }
 
+  if (properties.length === 1) {
+    const assigned = properties[0]
+    const label = `${assigned.code} · ${assigned.name}`
+    return (
+      <div
+        className={`flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-sm ${className}`}
+        data-testid="property-switcher"
+        aria-label={`Assigned hotel property: ${label}`}
+        title={label}
+      >
+        <Building2 className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+        <span className="text-sm font-medium text-foreground max-w-[200px] truncate">
+          {label}
+        </span>
+      </div>
+    )
+  }
+
   const currentValue = activePropertyPublicId ?? properties[0]?.publicId ?? ""
 
   return (

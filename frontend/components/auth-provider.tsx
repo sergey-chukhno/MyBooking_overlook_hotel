@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (canSwitchProperties(profile.role)) {
         try {
-          const propsRes = await fetch("/api/bff/properties", {
+          const propsRes = await fetch("/api/bff/properties/mine", {
             method: "GET",
             credentials: "include",
             cache: "no-store",

@@ -117,21 +117,30 @@ SELECT id, 1, true FROM auth.app_user
 WHERE email IN ('admin@example.com', 'auditor@example.com', 'housekeeping@example.com', 'frontdesk@example.com')
 ON CONFLICT (user_id, property_id) DO UPDATE SET is_primary = true;
 
-INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, public_id, property_id)
-SELECT '101', 'DELUXE', 2, 220.00, 'USD', 'AVAILABLE', 'Alpine Deluxe Suite', gen_random_uuid(), 1
-WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE number = '101');
+INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, building, wing, floor, area_sqm, bed_configuration, public_id, property_id)
+SELECT '101', 'DELUXE', 2, 220.00, 'USD', 'AVAILABLE', 'Alpine Deluxe Suite', 'Main Lodge', 'West', 1, 44.50, '1 King Bed', gen_random_uuid(), 1
+WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE property_id = 1 AND number = '101');
 
-INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, public_id, property_id)
-SELECT '204', 'FAMILY', 4, 480.00, 'USD', 'AVAILABLE', 'Grand Family Suite', gen_random_uuid(), 1
-WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE number = '204');
+INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, building, wing, floor, area_sqm, bed_configuration, public_id, property_id)
+SELECT '204', 'FAMILY', 4, 480.00, 'USD', 'AVAILABLE', 'Grand Family Suite', 'Main Lodge', 'South', 2, 72.00, '1 King · 2 Twins', gen_random_uuid(), 1
+WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE property_id = 1 AND number = '204');
 
-INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, public_id, property_id)
-SELECT '301', 'DOUBLE', 2, 190.00, 'USD', 'OCCUPIED', 'Summit View Double', gen_random_uuid(), 1
-WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE number = '301');
+INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, building, wing, floor, area_sqm, bed_configuration, public_id, property_id)
+SELECT '301', 'DOUBLE', 2, 190.00, 'USD', 'OCCUPIED', 'Summit View Double', 'Main Lodge', 'East', 3, 36.00, '1 Queen Bed', gen_random_uuid(), 1
+WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE property_id = 1 AND number = '301');
 
-INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, public_id, property_id)
-SELECT '402', 'FAMILY', 4, 520.00, 'USD', 'OUT_OF_SERVICE', 'Penthouse Family Suite', gen_random_uuid(), 1
-WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE number = '402');
+INSERT INTO room.room (number, room_type, capacity, price, currency, status, description, building, wing, floor, area_sqm, bed_configuration, public_id, property_id)
+SELECT '402', 'FAMILY', 4, 520.00, 'USD', 'OUT_OF_SERVICE', 'Penthouse Family Suite', 'Main Lodge', 'Penthouse', 4, 95.00, '2 King Beds', gen_random_uuid(), 1
+WHERE NOT EXISTS (SELECT 1 FROM room.room WHERE property_id = 1 AND number = '402');
+
+UPDATE room.room SET building = 'Main Lodge', wing = 'West', floor = 1, area_sqm = 44.50, bed_configuration = '1 King Bed'
+WHERE property_id = 1 AND number = '101' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'South', floor = 2, area_sqm = 72.00, bed_configuration = '1 King · 2 Twins'
+WHERE property_id = 1 AND number = '204' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'East', floor = 3, area_sqm = 36.00, bed_configuration = '1 Queen Bed'
+WHERE property_id = 1 AND number = '301' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'Penthouse', floor = 4, area_sqm = 95.00, bed_configuration = '2 King Beds'
+WHERE property_id = 1 AND number = '402' AND (building IS NULL OR floor IS NULL);
 
 INSERT INTO booking.reservation (client_id, room_id, check_in, check_out, number_of_guests, total_price, currency, status, public_id, property_id)
 SELECT u.id, r.id, CURRENT_DATE, CURRENT_DATE + 2, 2, 440.00, 'USD', 'CONFIRMED', gen_random_uuid(), 1

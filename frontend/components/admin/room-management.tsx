@@ -479,7 +479,7 @@ export function RoomManagement() {
       {/* Filter Bar */}
       <div className="ds-3d-card rounded-[20px] p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="relative md:col-span-4">
+          <div className={isGlobalRole && properties.length > 1 ? "relative md:col-span-3" : "relative md:col-span-5"}>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search number, building, wing, bed..."
@@ -490,9 +490,9 @@ export function RoomManagement() {
           </div>
 
           {isGlobalRole && properties.length > 1 && (
-            <div className="md:col-span-2">
+            <div className="md:col-span-3 min-w-0">
               <Select value={selectedProperty} onValueChange={setSelectedProperty}>
-                <SelectTrigger className="rounded-xl">
+                <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                   <SelectValue placeholder="Property" />
                 </SelectTrigger>
                 <SelectContent>
@@ -508,9 +508,9 @@ export function RoomManagement() {
             </div>
           )}
 
-          <div className="md:col-span-2">
+          <div className={isGlobalRole && properties.length > 1 ? "md:col-span-2 min-w-0" : "md:col-span-3 min-w-0"}>
             <Select value={effectiveBuilding} onValueChange={setSelectedBuilding}>
-              <SelectTrigger className="rounded-xl">
+              <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                 <SelectValue placeholder="Building" />
               </SelectTrigger>
               <SelectContent>
@@ -524,9 +524,9 @@ export function RoomManagement() {
             </Select>
           </div>
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 min-w-0">
             <Select value={effectiveFloor} onValueChange={setSelectedFloor}>
-              <SelectTrigger className="rounded-xl">
+              <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                 <SelectValue placeholder="Floor" />
               </SelectTrigger>
               <SelectContent>
@@ -540,9 +540,9 @@ export function RoomManagement() {
             </Select>
           </div>
 
-          <div className="md:col-span-2 flex gap-2">
+          <div className="md:col-span-2 min-w-0">
             <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger className="rounded-xl flex-1">
+              <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                 <SelectValue placeholder="Type" />
               </SelectTrigger>
               <SelectContent>
@@ -800,7 +800,7 @@ export function RoomManagement() {
                     }))
                   }}
                 >
-                  <SelectTrigger id="create-property" className="rounded-xl">
+                  <SelectTrigger id="create-property" className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                     <SelectValue placeholder="Select property" />
                   </SelectTrigger>
                   <SelectContent>
@@ -835,7 +835,7 @@ export function RoomManagement() {
                     setCreateForm((p) => ({ ...p, roomType: val as Room["roomType"] }))
                   }
                 >
-                  <SelectTrigger id="create-type" className="rounded-xl">
+                  <SelectTrigger id="create-type" className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1040,7 +1040,7 @@ export function RoomManagement() {
                     setEditForm((p) => ({ ...p, status: val as Room["status"] }))
                   }
                 >
-                  <SelectTrigger id="edit-status" className="rounded-xl">
+                  <SelectTrigger id="edit-status" className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1058,7 +1058,7 @@ export function RoomManagement() {
                     setEditForm((p) => ({ ...p, roomType: val as Room["roomType"] }))
                   }
                 >
-                  <SelectTrigger id="edit-type" className="rounded-xl">
+                  <SelectTrigger id="edit-type" className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

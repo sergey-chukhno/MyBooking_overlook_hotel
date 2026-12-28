@@ -125,16 +125,30 @@ ON CONFLICT (email) DO UPDATE SET
   birth_date = COALESCE(auth.app_user.birth_date, '1990-01-01'),
   enabled = true;
 
-INSERT INTO room.room (public_id, number, room_type, capacity, price, currency, status, description, property_id)
+INSERT INTO room.room (public_id, number, room_type, capacity, price, currency, status, description, building, wing, floor, area_sqm, bed_configuration, property_id)
 SELECT gen_random_uuid(), v.number, v.room_type, v.capacity, v.price, 'USD', v.status, v.description,
-       (SELECT id FROM room.property ORDER BY id LIMIT 1)
+       v.building, v.wing, v.floor, v.area_sqm, v.bed_configuration,
+       (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1)
 FROM (VALUES
-  ('101', 'DELUXE', 2, 220.00, 'AVAILABLE', 'Alpine Deluxe Suite'),
-  ('204', 'FAMILY', 4, 480.00, 'AVAILABLE', 'Grand Family Suite'),
-  ('301', 'DOUBLE', 2, 190.00, 'OCCUPIED', 'Summit View Double'),
-  ('402', 'FAMILY', 4, 520.00, 'OUT_OF_SERVICE', 'Penthouse Family Suite')
-) AS v(number, room_type, capacity, price, status, description)
-WHERE NOT EXISTS (SELECT 1 FROM room.room r WHERE r.number = v.number);
+  ('101', 'DELUXE', 2, 220.00, 'AVAILABLE', 'Alpine Deluxe Suite', 'Main Lodge', 'West', 1, 44.50, '1 King Bed'),
+  ('204', 'FAMILY', 4, 480.00, 'AVAILABLE', 'Grand Family Suite', 'Main Lodge', 'South', 2, 72.00, '1 King · 2 Twins'),
+  ('301', 'DOUBLE', 2, 190.00, 'OCCUPIED', 'Summit View Double', 'Main Lodge', 'East', 3, 36.00, '1 Queen Bed'),
+  ('402', 'FAMILY', 4, 520.00, 'OUT_OF_SERVICE', 'Penthouse Family Suite', 'Main Lodge', 'Penthouse', 4, 95.00, '2 King Beds')
+) AS v(number, room_type, capacity, price, status, description, building, wing, floor, area_sqm, bed_configuration)
+WHERE NOT EXISTS (
+  SELECT 1 FROM room.room r
+  WHERE r.property_id = (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1)
+    AND r.number = v.number
+);
+
+UPDATE room.room SET building = 'Main Lodge', wing = 'West', floor = 1, area_sqm = 44.50, bed_configuration = '1 King Bed'
+WHERE property_id = (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1) AND number = '101' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'South', floor = 2, area_sqm = 72.00, bed_configuration = '1 King · 2 Twins'
+WHERE property_id = (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1) AND number = '204' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'East', floor = 3, area_sqm = 36.00, bed_configuration = '1 Queen Bed'
+WHERE property_id = (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1) AND number = '301' AND (building IS NULL OR floor IS NULL);
+UPDATE room.room SET building = 'Main Lodge', wing = 'Penthouse', floor = 4, area_sqm = 95.00, bed_configuration = '2 King Beds'
+WHERE property_id = (SELECT id FROM room.property WHERE code = 'OVLK-01' LIMIT 1) AND number = '402' AND (building IS NULL OR floor IS NULL);
 
 INSERT INTO room.installation (public_id, name, installation_type, capacity, currency, hourly_rate, description, property_id)
 SELECT gen_random_uuid(), 'Alpine Thermal Spa', 'SPA', 16, 'USD', 60.00, 'Warm limestone indoor mineral pool.',
