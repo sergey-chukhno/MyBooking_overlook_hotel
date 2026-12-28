@@ -99,6 +99,7 @@ const VALID_PROPERTY_UUID = "01950000-0000-7000-8000-000000000001";
 
 interface BackendCall {
   path: string;
+  search: string;
   headers: http.IncomingHttpHeaders;
 }
 
@@ -143,7 +144,7 @@ beforeAll(async () => {
   mockBackendServer = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
     const pathname = reqUrl.pathname;
-    backendCalls.push({ path: pathname, headers: req.headers });
+    backendCalls.push({ path: pathname, search: reqUrl.search, headers: req.headers });
 
     const delay = delayedPaths.get(pathname);
     if (delay && delay > 0) {
@@ -345,6 +346,9 @@ describe("BFF Dashboard API Composition (/api/bff/dashboard/*)", () => {
       expect(call.headers["x-request-id"]).toBe(reqId);
       expect(call.headers.cookie).toBeUndefined();
     }
+    const roomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(roomsCall).toBeDefined();
+    expect(new URLSearchParams(roomsCall!.search).get("propertyPublicId")).toBe(VALID_PROPERTY_UUID);
 
     backendCalls = [];
     const badPropRes = await adminDashboardGet(
@@ -357,6 +361,64 @@ describe("BFF Dashboard API Composition (/api/bff/dashboard/*)", () => {
     for (const call of backendCalls) {
       expect(call.headers["x-property-id"]).toBeUndefined();
     }
+    const unscopedRoomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(unscopedRoomsCall).toBeDefined();
+    expect(new URLSearchParams(unscopedRoomsCall!.search).get("propertyPublicId")).toBeNull();
+
+    // Numeric legacy X-Property-Id must NOT be forwarded as UUID propertyPublicId
+    backendCalls = [];
+    const numericPropRes = await adminDashboardGet(
+      makeRequest("/api/bff/dashboard/admin?scope=command", {
+        cookie,
+        headers: { "x-property-id": "1" },
+      }),
+    );
+    expect(numericPropRes.status).toBe(200);
+    const numericRoomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(numericRoomsCall).toBeDefined();
+    expect(new URLSearchParams(numericRoomsCall!.search).get("propertyPublicId")).toBeNull();
+
+    // Non-global PROPERTY_MANAGER on admin dashboard must NOT receive propertyPublicId override
+    backendCalls = [];
+    currentRole = "PROPERTY_MANAGER";
+    const pmAdminRes = await adminDashboardGet(
+      makeRequest("/api/bff/dashboard/admin?scope=command", {
+        cookie,
+        headers: { "x-property-id": VALID_PROPERTY_UUID },
+      }),
+    );
+    expect(pmAdminRes.status).toBe(200);
+    const pmRoomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(pmRoomsCall).toBeDefined();
+    expect(new URLSearchParams(pmRoomsCall!.search).get("propertyPublicId")).toBeNull();
+
+    // Non-global staff must NOT receive propertyPublicId override on /api/rooms/employee/search
+    backendCalls = [];
+    currentRole = "HOUSEKEEPING";
+    const hkStaffRes = await staffDashboardGet(
+      makeRequest("/api/bff/dashboard/staff", {
+        cookie,
+        headers: { "x-property-id": VALID_PROPERTY_UUID },
+      }),
+    );
+    expect(hkStaffRes.status).toBe(200);
+    const hkRoomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(hkRoomsCall).toBeDefined();
+    expect(new URLSearchParams(hkRoomsCall!.search).get("propertyPublicId")).toBeNull();
+
+    // Global SUPER_ADMIN on staff dashboard DOES forward valid UUID propertyPublicId
+    backendCalls = [];
+    currentRole = "SUPER_ADMIN";
+    const adminStaffRes = await staffDashboardGet(
+      makeRequest("/api/bff/dashboard/staff", {
+        cookie,
+        headers: { "x-property-id": VALID_PROPERTY_UUID },
+      }),
+    );
+    expect(adminStaffRes.status).toBe(200);
+    const adminStaffRoomsCall = backendCalls.find((c) => c.path === "/api/rooms/employee/search");
+    expect(adminStaffRoomsCall).toBeDefined();
+    expect(new URLSearchParams(adminStaffRoomsCall!.search).get("propertyPublicId")).toBe(VALID_PROPERTY_UUID);
   });
 
   it("enforces role-aware fan-out for REVENUE_MANAGER, HOUSEKEEPING, and FRONT_DESK", async () => {
@@ -472,7 +534,7 @@ describe("BFF Dashboard API Composition (/api/bff/dashboard/*)", () => {
           },
         ],
       },
-      "/api/rooms": {
+      "/api/rooms/employee/search": {
         content: [
           {
             publicId: "01950000-0000-7000-8000-000000000202",
@@ -551,7 +613,7 @@ describe("BFF Dashboard API Composition (/api/bff/dashboard/*)", () => {
 
   it("rejects malformed upstream payloads via Zod v4 with SCHEMA_VALIDATION_FAILED", async () => {
     const cookie = await seedSession();
-    malformedPaths.add("/api/rooms");
+    malformedPaths.add("/api/rooms/employee/search");
 
     const res = await adminDashboardGet(
       makeRequest("/api/bff/dashboard/admin?scope=command", { cookie }),
@@ -571,7 +633,7 @@ describe("BFF Dashboard API Composition (/api/bff/dashboard/*)", () => {
     const cookie = await seedSession();
     for (const p of [
       "/api/admin/reservations",
-      "/api/rooms",
+      "/api/rooms/employee/search",
       "/api/admin/events",
       "/api/admin/feedback",
       "/api/auth/users",

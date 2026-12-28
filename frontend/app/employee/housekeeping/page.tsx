@@ -44,6 +44,7 @@ interface RoomBoardRow {
   publicId: string
   number: string
   floor: string
+  location: string
   roomType: string
   capacity: number
   status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
@@ -83,6 +84,7 @@ export default function HousekeepingWorkspacePage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [selectedBuilding, setSelectedBuilding] = useState<string>("all")
   const [rooms, setRooms] = useState<Room[]>([])
   const [tasks, setTasks] = useState<EmployeeTask[]>([])
   const [shifts, setShifts] = useState<EmployeeShift[]>([])
@@ -230,32 +232,58 @@ export default function HousekeepingWorkspacePage() {
     return { openTasks, completedTasks, outOfService, nextShiftLabel, nextShiftDate }
   }, [locale, rooms, shifts, tasks])
 
+  const buildingOptions = useMemo(() => {
+    const set = new Set<string>()
+    for (const r of rooms) {
+      if (r.building) set.add(r.building)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [rooms])
+
+  const effectiveBuilding =
+    selectedBuilding !== "all" && buildingOptions.includes(selectedBuilding)
+      ? selectedBuilding
+      : "all"
+
+  const scopedRooms = useMemo(
+    () =>
+      effectiveBuilding === "all"
+        ? rooms
+        : rooms.filter((r) => r.building === effectiveBuilding),
+    [effectiveBuilding, rooms],
+  )
+
   const floorTiles: FloorRoomTile[] = useMemo(
     () =>
-      rooms.map((r) => ({
+      scopedRooms.map((r) => ({
         roomNumber: String(r.number ?? r.publicId.slice(0, 4)),
-        floor: deriveFloor(String(r.number ?? "101")),
+        floor: r.floor !== null && r.floor !== undefined ? `F${r.floor}` : deriveFloor(String(r.number ?? "101")),
         status: mapStatusToKeycap(r.status),
-        suiteType: r.roomType,
+        suiteType: r.building ? `${r.building} · ${r.roomType}` : r.roomType,
       })),
-    [rooms],
+    [scopedRooms],
   )
 
   const tableRows: RoomBoardRow[] = useMemo(() => {
-    const mapped = rooms.map((r) => ({
-      publicId: r.publicId,
-      number: String(r.number ?? "—"),
-      floor: deriveFloor(String(r.number ?? "101")),
-      roomType: r.roomType ?? "STANDARD",
-      capacity: r.capacity ?? 2,
-      status: r.status ?? "AVAILABLE",
-      description: r.description ?? "",
-    }))
+    const mapped = scopedRooms.map((r) => {
+      const floorCode = r.floor !== null && r.floor !== undefined ? `F${r.floor}` : deriveFloor(String(r.number ?? "101"))
+      const location = [r.building, r.wing, floorCode].filter(Boolean).join(" · ")
+      return {
+        publicId: r.publicId,
+        number: String(r.number ?? "—"),
+        floor: floorCode,
+        location,
+        roomType: r.roomType ?? "STANDARD",
+        capacity: r.capacity ?? 2,
+        status: r.status ?? "AVAILABLE",
+        description: r.description ?? "",
+      }
+    })
 
     return [...mapped].sort((a, b) =>
       a.status === "OUT_OF_SERVICE" ? -1 : b.status === "OUT_OF_SERVICE" ? 1 : 0,
     )
-  }, [rooms])
+  }, [scopedRooms])
 
   const columns: EnterpriseColumnDef<RoomBoardRow>[] = useMemo(
     () => [
@@ -263,9 +291,16 @@ export default function HousekeepingWorkspacePage() {
         accessorKey: "number",
         header: locale === "fr" ? "Chambre" : "Room",
         cell: ({ row }) => (
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-bold tabular-nums">#{row.original.number}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">{row.original.floor}</span>
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs font-bold tabular-nums">#{row.original.number}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">{row.original.floor}</span>
+            </div>
+            {row.original.location && (
+              <span className="text-[10px] text-muted-foreground truncate max-w-[160px]">
+                {row.original.location}
+              </span>
+            )}
           </div>
         ),
       },
@@ -573,6 +608,24 @@ export default function HousekeepingWorkspacePage() {
               {/* Row 3: Full-hotel Floor Matrix & OOO triage reserved strictly for Maintenance */}
               {isMaintenance && (
                 <div className="ds-fade-up space-y-4">
+                  {buildingOptions.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(["all", ...buildingOptions] as const).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setSelectedBuilding(b)}
+                          className={`rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors ${
+                            effectiveBuilding === b
+                              ? "border-[#E08E45]/60 bg-[#E08E45]/18 text-foreground"
+                              : "border-border bg-card/70 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {b === "all" ? (locale === "fr" ? "Tous bâtiments" : "All Buildings") : b}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {floorTiles.length > 0 ? (
                     <FloorRoomGrid
                       title={

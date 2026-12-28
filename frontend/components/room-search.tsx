@@ -5,8 +5,11 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
   BedDouble,
+  Building2,
   CalendarDays,
   DollarSign,
+  Layers,
+  Maximize2,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -32,7 +35,13 @@ import {
 } from "@/components/ui/select"
 import { toast } from "sonner"
 import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
-import { API_ENDPOINTS, apiClient, type PaginatedResponse, type Room } from "@/lib/api"
+import {
+  API_ENDPOINTS,
+  apiClient,
+  type PaginatedResponse,
+  type PropertySummary,
+  type Room,
+} from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
 import { cn } from "@/lib/utils"
 
@@ -63,9 +72,17 @@ function suiteTitle(room: Room): string {
     : `Room ${room.number} · ${room.roomType}`
 }
 
+function formatSuiteHierarchy(room: Room): string {
+  const parts: string[] = []
+  if (room.building) parts.push(room.building)
+  if (room.floor !== null && room.floor !== undefined) parts.push(`Floor ${room.floor}`)
+  return parts.join(" · ")
+}
+
 export function RoomSearch() {
   const searchParams = useSearchParams()
 
+  const [properties, setProperties] = useState<PropertySummary[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,12 +91,32 @@ export function RoomSearch() {
   const [appliedDates, setAppliedDates] = useState<{ checkIn: string; checkOut: string } | null>(null)
 
   const [filters, setFilters] = useState({
+    propertyPublicId: searchParams.get("propertyPublicId") ?? "all",
+    building: searchParams.get("building") ?? "",
+    floor: searchParams.get("floor") ?? "",
     checkIn: searchParams.get("checkIn") ?? "",
     checkOut: searchParams.get("checkOut") ?? "",
     guests: Number(searchParams.get("guests")) || 1,
     roomType: searchParams.get("roomType") ?? "all",
     maxPrice: searchParams.get("maxPrice") ?? "",
   })
+
+  useEffect(() => {
+    let active = true
+    apiClient
+      .get<PropertySummary[]>("/properties")
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setProperties(list.filter((p) => p.active !== false))
+        }
+      })
+      .catch(() => {
+        if (active) setProperties([])
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const fetchRooms = useCallback(async (activeFilters: typeof filters) => {
     setLoading(true)
@@ -98,6 +135,15 @@ export function RoomSearch() {
       }
 
       const qs = new URLSearchParams()
+      if (activeFilters.propertyPublicId && activeFilters.propertyPublicId !== "all") {
+        qs.set("propertyPublicId", activeFilters.propertyPublicId)
+      }
+      if (activeFilters.building.trim()) {
+        qs.set("building", activeFilters.building.trim())
+      }
+      if (activeFilters.floor.trim()) {
+        qs.set("floor", activeFilters.floor.trim())
+      }
       if (validDates) {
         qs.set("checkIn", activeFilters.checkIn)
         qs.set("checkOut", activeFilters.checkOut)
@@ -161,8 +207,17 @@ export function RoomSearch() {
     void fetchRooms(next)
   }
 
+  const handlePropertyPillClick = (propertyPublicId: string) => {
+    const next = { ...filters, propertyPublicId }
+    setFilters(next)
+    void fetchRooms(next)
+  }
+
   const handleReset = () => {
     const cleared = {
+      propertyPublicId: "all",
+      building: "",
+      floor: "",
       checkIn: "",
       checkOut: "",
       guests: 1,
@@ -395,6 +450,44 @@ export function RoomSearch() {
         </Drawer>
       </div>
 
+      {/* Multi-Property Selector Pills (only shown when > 1 active hotel exists) */}
+      {properties.length > 1 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => handlePropertyPillClick("all")}
+            className={cn(
+              "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
+              filters.propertyPublicId === "all"
+                ? "bg-foreground text-background border-foreground"
+                : "bg-card text-muted-foreground border-border hover:text-foreground",
+            )}
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            All Properties
+          </button>
+          {properties.map((p) => {
+            const active = filters.propertyPublicId === p.publicId
+            return (
+              <button
+                key={p.publicId}
+                type="button"
+                onClick={() => handlePropertyPillClick(p.publicId)}
+                className={cn(
+                  "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                  active
+                    ? "border-[var(--accent-copper)]/60 bg-[var(--accent-copper)]/15 text-foreground"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground",
+                )}
+              >
+                <span className="font-mono text-[10px] opacity-80">{p.code}</span>
+                <span>{p.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {/* Results Header */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
@@ -404,7 +497,7 @@ export function RoomSearch() {
               ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} – ${appliedDates.checkOut}`
               : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} · Select dates for live availability`}
         </span>
-        {(filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1) && (
+        {(filters.propertyPublicId !== "all" || filters.building || filters.floor || filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1) && (
           <button
             type="button"
             onClick={handleReset}
@@ -501,10 +594,40 @@ export function RoomSearch() {
                       </span>
                     )}
                   </div>
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Users className="h-3.5 w-3.5" />
-                    {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
+                    </span>
+                    {room.areaSqm !== null && room.areaSqm !== undefined && (
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Maximize2 className="h-3 w-3" />
+                        {room.areaSqm} m²
+                      </span>
+                    )}
+                    {room.bedConfiguration && (
+                      <span className="inline-flex items-center gap-1">
+                        <BedDouble className="h-3.5 w-3.5" />
+                        {room.bedConfiguration}
+                      </span>
+                    )}
+                  </div>
+                  {(formatSuiteHierarchy(room) || (properties.length > 1 && room.propertyCode)) && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      {properties.length > 1 && room.propertyCode && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+                          <Building2 className="h-2.5 w-2.5 text-[var(--accent-copper)]" />
+                          {room.propertyCode}
+                        </span>
+                      )}
+                      {formatSuiteHierarchy(room) && (
+                        <span className="inline-flex items-center gap-1">
+                          <Layers className="h-3 w-3" />
+                          {formatSuiteHierarchy(room)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {room.description && (
                     <p className="text-xs text-muted-foreground line-clamp-2">
                       {room.description}
