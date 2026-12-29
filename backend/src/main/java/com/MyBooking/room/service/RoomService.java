@@ -1073,6 +1073,36 @@ public class RoomService {
     public Page<Room> getRoomsByHierarchyCriteria(Long propertyId, String building, String wing, Integer floor,
                                                   RoomType roomType, Integer minCapacity, BigDecimal maxPrice,
                                                   RoomStatus status, Pageable pageable) {
+        return getRoomsByHierarchyCriteria(
+            propertyId, building, wing, floor, roomType, minCapacity, maxPrice, status, null, pageable
+        );
+    }
+
+    /**
+     * P4-W4-T03: Get rooms by hierarchy criteria intersected with optional ABS-filtered {@code allowedRoomIds}.
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> getRoomsByHierarchyCriteria(Long propertyId, String building, String wing, Integer floor,
+                                                  RoomType roomType, Integer minCapacity, BigDecimal maxPrice,
+                                                  RoomStatus status, Collection<Long> allowedRoomIds,
+                                                  Pageable pageable) {
+        if (allowedRoomIds != null) {
+            if (allowedRoomIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            return roomRepository.findByHierarchyCriteriaInRoomIds(
+                allowedRoomIds,
+                propertyId,
+                toLowerOrNull(building),
+                toLowerOrNull(wing),
+                floor,
+                roomType,
+                minCapacity,
+                maxPrice,
+                status,
+                pageable
+            );
+        }
         return roomRepository.findByHierarchyCriteria(
             propertyId,
             toLowerOrNull(building),
@@ -1095,7 +1125,40 @@ public class RoomService {
                                                                  Integer floor, RoomType roomType,
                                                                  Integer minCapacity, BigDecimal maxPrice,
                                                                  Pageable pageable) {
+        return getAvailableRoomsForDateRangeWithHierarchy(
+            checkIn, checkOut, propertyId, building, wing, floor, roomType, minCapacity, maxPrice, null, pageable
+        );
+    }
+
+    /**
+     * P4-W4-T03: Get available rooms for dates intersected with optional ABS-filtered {@code allowedRoomIds}.
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> getAvailableRoomsForDateRangeWithHierarchy(LocalDate checkIn, LocalDate checkOut,
+                                                                 Long propertyId, String building, String wing,
+                                                                 Integer floor, RoomType roomType,
+                                                                 Integer minCapacity, BigDecimal maxPrice,
+                                                                 Collection<Long> allowedRoomIds,
+                                                                 Pageable pageable) {
         validateDateRange(checkIn, checkOut);
+        if (allowedRoomIds != null) {
+            if (allowedRoomIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            return roomRepository.findAvailableRoomsForDateRangeWithHierarchyInRoomIds(
+                allowedRoomIds,
+                checkIn,
+                checkOut,
+                propertyId,
+                toLowerOrNull(building),
+                toLowerOrNull(wing),
+                floor,
+                roomType,
+                minCapacity,
+                maxPrice,
+                pageable
+            );
+        }
         return roomRepository.findAvailableRoomsForDateRangeWithHierarchy(
             checkIn,
             checkOut,

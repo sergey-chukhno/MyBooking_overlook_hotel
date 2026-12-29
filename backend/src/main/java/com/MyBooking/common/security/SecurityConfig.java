@@ -82,6 +82,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/properties").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/properties/{publicId:[0-9a-fA-F\\-]{36}}").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/installations", "/api/installations/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/room-attributes", "/api/room-attributes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/virtual-suites", "/api/virtual-suites/**").permitAll()
                 .requestMatchers("/api/rooms/**").permitAll()
                 .requestMatchers("/api/events/**").permitAll()
                 .requestMatchers("/api/announcements/**").permitAll()

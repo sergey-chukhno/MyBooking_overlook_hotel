@@ -15,10 +15,16 @@ import com.MyBooking.room.domain.RoomStatusUpdate;
 import com.MyBooking.room.domain.RoomType;
 import com.MyBooking.room.dto.NightAuditRolloverResponseDto;
 import com.MyBooking.room.dto.OperationalStatusTransitionRequestDto;
+import com.MyBooking.room.dto.RoomAttributeSummaryDto;
+import com.MyBooking.room.dto.RoomAttributesReplaceRequestDto;
+import com.MyBooking.room.dto.RoomConnectionCreateRequestDto;
+import com.MyBooking.room.dto.RoomConnectionDto;
 import com.MyBooking.room.dto.RoomCreateRequestDto;
 import com.MyBooking.room.dto.RoomResponseDto;
 import com.MyBooking.room.dto.RoomStatusHistoryItemDto;
 import com.MyBooking.room.dto.RoomUpdateRequestDto;
+import com.MyBooking.room.dto.VirtualSuiteSummaryDto;
+import com.MyBooking.room.service.RoomMerchandisingService;
 import com.MyBooking.room.service.RoomService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +40,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -52,6 +59,9 @@ public class RoomController {
 
     @Autowired
     private RoomService roomService;
+
+    @Autowired(required = false)
+    private RoomMerchandisingService roomMerchandisingService;
 
     @Autowired
     private HotelSecurityEvaluator hotelSecurity;
@@ -74,6 +84,7 @@ public class RoomController {
             @RequestParam(required = false) RoomStatus status,
             @RequestParam(required = false) LocalDate checkIn,
             @RequestParam(required = false) LocalDate checkOut,
+            @RequestParam(required = false) List<String> attributes,
             Pageable pageable) {
         if ((checkIn == null) != (checkOut == null)) {
             throw new BusinessRuleException("Both checkIn and checkOut dates must be provided together");
@@ -83,15 +94,19 @@ public class RoomController {
             ? roomService.resolvePropertyIdByPublicId(propertyPublicId)
             : null;
 
+        List<Long> allowedRoomIds = (roomMerchandisingService != null && attributes != null && !attributes.isEmpty())
+            ? roomMerchandisingService.resolveRoomIdsMatchingAllAttributeCodes(attributes)
+            : null;
+
         Page<Room> rooms;
         if (checkIn != null && checkOut != null) {
             rooms = roomService.getAvailableRoomsForDateRangeWithHierarchy(
                 checkIn, checkOut, propertyId, building, wing, floor,
-                roomType, minCapacity, maxPrice, pageable
+                roomType, minCapacity, maxPrice, allowedRoomIds, pageable
             );
         } else {
             rooms = roomService.getRoomsByHierarchyCriteria(
-                propertyId, building, wing, floor, roomType, minCapacity, maxPrice, status, pageable
+                propertyId, building, wing, floor, roomType, minCapacity, maxPrice, status, allowedRoomIds, pageable
             );
         }
 
@@ -384,6 +399,65 @@ public class RoomController {
         ));
     }
 
+    // ========== P4-W4-T03: ABS ATTRIBUTES, CONNECTIONS & VIRTUAL SUITES ==========
+
+    @GetMapping("/{roomPublicId}/attributes")
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<List<RoomAttributeSummaryDto>> getRoomAttributes(@PathVariable UUID roomPublicId) {
+        return ResponseEntity.ok(roomMerchandisingService.getAttributesForRoom(roomPublicId));
+    }
+
+    @PutMapping("/{roomPublicId}/attributes")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
+    public ResponseEntity<List<RoomAttributeSummaryDto>> replaceRoomAttributes(
+            @PathVariable UUID roomPublicId,
+            @Valid @RequestBody RoomAttributesReplaceRequestDto request,
+            Authentication authentication) {
+        Room room = roomService.getRoomByPublicId(roomPublicId);
+        requirePropertyAccess(authentication, room.getPropertyId());
+        return ResponseEntity.ok(roomMerchandisingService.replaceAttributesForRoom(room, request.getAttributeCodes()));
+    }
+
+    @GetMapping("/{roomPublicId}/connections")
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<List<RoomConnectionDto>> getRoomConnections(@PathVariable UUID roomPublicId) {
+        return ResponseEntity.ok(roomMerchandisingService.getConnectionsForRoom(roomPublicId));
+    }
+
+    @PostMapping("/{roomPublicId}/connections")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
+    public ResponseEntity<RoomConnectionDto> createRoomConnection(
+            @PathVariable UUID roomPublicId,
+            @Valid @RequestBody RoomConnectionCreateRequestDto request,
+            Authentication authentication) {
+        Room source = roomService.getRoomByPublicId(roomPublicId);
+        Room target = roomService.getRoomByPublicId(request.getTargetRoomPublicId());
+        requirePropertyAccess(authentication, source.getPropertyId());
+        requirePropertyAccess(authentication, target.getPropertyId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(roomMerchandisingService.createConnection(source, target, request.getConnectionType()));
+    }
+
+    @DeleteMapping("/{roomPublicId}/connections/{targetRoomPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
+    public ResponseEntity<Void> deleteRoomConnection(
+            @PathVariable UUID roomPublicId,
+            @PathVariable UUID targetRoomPublicId,
+            Authentication authentication) {
+        Room source = roomService.getRoomByPublicId(roomPublicId);
+        Room target = roomService.getRoomByPublicId(targetRoomPublicId);
+        requirePropertyAccess(authentication, source.getPropertyId());
+        requirePropertyAccess(authentication, target.getPropertyId());
+        roomMerchandisingService.deleteConnection(source, target);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{roomPublicId}/virtual-suites")
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<List<VirtualSuiteSummaryDto>> getRoomVirtualSuites(@PathVariable UUID roomPublicId) {
+        return ResponseEntity.ok(roomMerchandisingService.getActiveVirtualSuitesContainingRoom(roomPublicId));
+    }
+
     // ========== PRIVATE HELPERS ==========
 
     private void requirePropertyAccess(Authentication authentication, Long propertyId) {
@@ -394,7 +468,9 @@ public class RoomController {
 
     private RoomResponseDto mapRoomToDto(Room room) {
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
-        return RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
+        RoomResponseDto dto = RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
+        enrichAttributes(List.of(room), Map.of(room.getId(), dto));
+        return dto;
     }
 
     private Page<RoomResponseDto> mapPageToDto(Page<Room> rooms) {
@@ -402,13 +478,20 @@ public class RoomController {
             .map(Room::getPropertyId)
             .collect(Collectors.toSet());
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
-        return rooms.map(room -> RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId())));
+        Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms.getContent());
+        return rooms.map(room -> {
+            RoomResponseDto dto = RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
+            dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+            return dto;
+        });
     }
 
     private RoomResponseDto mapOperationalRoomToDto(Room room, Authentication authentication, UserPrincipal principal) {
         Role callerRole = extractCallerRole(authentication, principal);
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
-        return RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
+        RoomResponseDto dto = RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
+        enrichAttributes(List.of(room), Map.of(room.getId(), dto));
+        return dto;
     }
 
     private Page<RoomResponseDto> mapOperationalPageToDto(Page<Room> rooms, Authentication authentication, UserPrincipal principal) {
@@ -417,7 +500,30 @@ public class RoomController {
             .map(Room::getPropertyId)
             .collect(Collectors.toSet());
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
-        return rooms.map(room -> RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole));
+        Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms.getContent());
+        return rooms.map(room -> {
+            RoomResponseDto dto = RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
+            dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+            return dto;
+        });
+    }
+
+    private Map<Long, List<RoomAttributeSummaryDto>> loadAttributesByRoom(List<Room> rooms) {
+        if (roomMerchandisingService == null || rooms == null || rooms.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> roomIds = rooms.stream().map(Room::getId).collect(Collectors.toSet());
+        return roomMerchandisingService.getAttributeSummariesByRoomIds(roomIds);
+    }
+
+    private void enrichAttributes(List<Room> rooms, Map<Long, RoomResponseDto> dtoByRoomId) {
+        Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms);
+        for (Room room : rooms) {
+            RoomResponseDto dto = dtoByRoomId.get(room.getId());
+            if (dto != null) {
+                dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+            }
+        }
     }
 
     private Role extractCallerRole(Authentication authentication, UserPrincipal principal) {

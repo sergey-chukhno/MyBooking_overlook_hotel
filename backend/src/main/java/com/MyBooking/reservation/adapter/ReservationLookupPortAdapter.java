@@ -52,4 +52,16 @@ public class ReservationLookupPortAdapter implements ReservationLookupPort {
     public boolean hasConflictingReservations(Long roomId, LocalDate checkIn, LocalDate checkOut) {
         return reservationRepository.countConflictingReservations(roomId, checkIn, checkOut) > 0;
     }
+
+    @Override
+    public java.util.Set<Long> findConflictingRoomIds(
+            java.util.Collection<Long> roomIds,
+            LocalDate checkIn,
+            LocalDate checkOut
+    ) {
+        if (roomIds == null || roomIds.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return reservationRepository.findConflictingRoomIds(roomIds, checkIn, checkOut);
+    }
 }
