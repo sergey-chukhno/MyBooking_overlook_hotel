@@ -35,6 +35,12 @@ app:
   tenancy:
     default-property-id: 1
 
+mybooking:
+  room:
+    night-audit:
+      enabled: false
+      hour: 2
+
 logging:
   level:
     org.springframework.test: DEBUG

@@ -18,6 +18,10 @@ public class RoomStatusUpdate {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
     private Room room;
+
+    @NotNull(message = "Property ID is required")
+    @Column(name = "property_id", nullable = false)
+    private Long propertyId = 1L;
     
     @NotNull(message = "Previous status is required")
     @Enumerated(EnumType.STRING)
@@ -28,6 +32,14 @@ public class RoomStatusUpdate {
     @Enumerated(EnumType.STRING)
     @Column(name = "new_status", nullable = false, length = 32)
     private RoomStatus newStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "previous_operational_status", length = 8)
+    private OperationalRoomStatus previousOperationalStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "new_operational_status", length = 8)
+    private OperationalRoomStatus newOperationalStatus;
     
     @NotNull(message = "Updated by user is required")
     @ManyToOne(fetch = FetchType.LAZY)
@@ -42,8 +54,8 @@ public class RoomStatusUpdate {
     @Column(name = "updated_at", nullable = false, updatable = false)
     private LocalDateTime updatedAt;
     
-    @Size(max = 100, message = "Update reason must not exceed 100 characters")
-    @Column(name = "update_reason", length = 100)
+    @Size(max = 160, message = "Update reason must not exceed 160 characters")
+    @Column(name = "update_reason", length = 160)
     private String updateReason;
     
     @Column(name = "is_automatic", nullable = false)
@@ -54,8 +66,11 @@ public class RoomStatusUpdate {
     
     public RoomStatusUpdate(Room room, RoomStatus previousStatus, RoomStatus newStatus, User updatedBy, String notes) {
         this.room = room;
+        this.propertyId = room != null && room.getPropertyId() != null ? room.getPropertyId() : 1L;
         this.previousStatus = previousStatus;
         this.newStatus = newStatus;
+        this.previousOperationalStatus = OperationalRoomStatus.fromCoarseDefault(previousStatus);
+        this.newOperationalStatus = OperationalRoomStatus.fromCoarseDefault(newStatus);
         this.updatedBy = updatedBy;
         this.notes = notes;
     }
@@ -66,12 +81,21 @@ public class RoomStatusUpdate {
     
     public Room getRoom() { return room; }
     public void setRoom(Room room) { this.room = room; }
+
+    public Long getPropertyId() { return propertyId; }
+    public void setPropertyId(Long propertyId) { this.propertyId = propertyId != null ? propertyId : 1L; }
     
     public RoomStatus getPreviousStatus() { return previousStatus; }
     public void setPreviousStatus(RoomStatus previousStatus) { this.previousStatus = previousStatus; }
     
     public RoomStatus getNewStatus() { return newStatus; }
     public void setNewStatus(RoomStatus newStatus) { this.newStatus = newStatus; }
+
+    public OperationalRoomStatus getPreviousOperationalStatus() { return previousOperationalStatus; }
+    public void setPreviousOperationalStatus(OperationalRoomStatus previousOperationalStatus) { this.previousOperationalStatus = previousOperationalStatus; }
+
+    public OperationalRoomStatus getNewOperationalStatus() { return newOperationalStatus; }
+    public void setNewOperationalStatus(OperationalRoomStatus newOperationalStatus) { this.newOperationalStatus = newOperationalStatus; }
     
     public User getUpdatedBy() { return updatedBy; }
     public void setUpdatedBy(User updatedBy) { this.updatedBy = updatedBy; }
@@ -90,6 +114,9 @@ public class RoomStatusUpdate {
     
     // Business methods
     public boolean isStatusChange() {
+        if (previousOperationalStatus != null && newOperationalStatus != null) {
+            return previousOperationalStatus != newOperationalStatus;
+        }
         return !previousStatus.equals(newStatus);
     }
     

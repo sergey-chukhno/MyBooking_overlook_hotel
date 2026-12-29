@@ -206,6 +206,32 @@ class FlywaySchemaValidationIT {
                 "VALUES (gen_random_uuid(), 1, 'V17-BAD', 'SINGLE', 1, 150.00, 'EUR', 'AVAILABLE', 0.00)"
         )).isInstanceOf(DataIntegrityViolationException.class);
 
+        // P4-W4-T02: Flyway V18 adds 7-state operational_status & expands room_status_update audit trail
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(18);
+
+        String v18DefaultOpStatus = jdbcTemplate.queryForObject(
+                "SELECT operational_status FROM room.room WHERE property_id = 1 AND number = 'V17-101'",
+                String.class);
+        assertThat(v18DefaultOpStatus).isEqualTo("INS");
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.room (public_id, property_id, number, room_type, capacity, price, currency, status, operational_status) " +
+                "VALUES (gen_random_uuid(), 1, 'V18-BAD', 'SINGLE', 1, 150.00, 'EUR', 'AVAILABLE', 'BOGUS')"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+
+        Integer reasonMaxLen = jdbcTemplate.queryForObject(
+                "SELECT character_maximum_length FROM information_schema.columns " +
+                "WHERE table_schema = 'room' AND table_name = 'room_status_update' AND column_name = 'update_reason'",
+                Integer.class);
+        assertThat(reasonMaxLen).isEqualTo(160);
+
+        Integer rsuNewCols = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns " +
+                "WHERE table_schema = 'room' AND table_name = 'room_status_update' " +
+                "AND column_name IN ('property_id', 'previous_operational_status', 'new_operational_status')",
+                Integer.class);
+        assertThat(rsuNewCols).isEqualTo(3);
+
         // P4-W2-T01: Default flagship property OVLK-01 (id = 1) must be seeded in room.property
         Integer defaultPropCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM room.property WHERE id = 1 AND code = 'OVLK-01' AND active = TRUE",

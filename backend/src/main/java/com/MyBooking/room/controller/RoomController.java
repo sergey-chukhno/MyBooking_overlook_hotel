@@ -1,16 +1,23 @@
 package com.MyBooking.room.controller;
 
+import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.common.security.TenantContextResolver;
 import com.MyBooking.common.security.UserPrincipal;
+import com.MyBooking.room.domain.OperationalRoomStatus;
 import com.MyBooking.room.domain.Property;
 import com.MyBooking.room.domain.Room;
+import com.MyBooking.room.domain.RoomOperationalStateMachine;
 import com.MyBooking.room.domain.RoomStatus;
+import com.MyBooking.room.domain.RoomStatusUpdate;
 import com.MyBooking.room.domain.RoomType;
+import com.MyBooking.room.dto.NightAuditRolloverResponseDto;
+import com.MyBooking.room.dto.OperationalStatusTransitionRequestDto;
 import com.MyBooking.room.dto.RoomCreateRequestDto;
 import com.MyBooking.room.dto.RoomResponseDto;
+import com.MyBooking.room.dto.RoomStatusHistoryItemDto;
 import com.MyBooking.room.dto.RoomUpdateRequestDto;
 import com.MyBooking.room.service.RoomService;
 import jakarta.validation.Valid;
@@ -154,7 +161,7 @@ public class RoomController {
             roomRequest.getAreaSqm(),
             roomRequest.getBedConfiguration()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(mapRoomToDto(createdRoom));
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapOperationalRoomToDto(createdRoom, authentication, principal));
     }
 
     @PutMapping("/{roomPublicId}")
@@ -162,9 +169,22 @@ public class RoomController {
     public ResponseEntity<RoomResponseDto> updateRoom(
             @PathVariable UUID roomPublicId,
             @Valid @RequestBody RoomUpdateRequestDto request,
-            Authentication authentication) {
+            Authentication authentication,
+            @AuthenticationPrincipal UserPrincipal principal) {
         Room existing = roomService.getRoomByPublicId(roomPublicId);
         requirePropertyAccess(authentication, existing.getPropertyId());
+
+        Role callerRole = extractCallerRole(authentication, principal);
+        boolean statusChanged = request.getStatus() != existing.getStatus();
+        if (statusChanged && (callerRole == null
+                || (!callerRole.isGlobalAdmin() && callerRole != Role.PROPERTY_MANAGER))) {
+            throw new AccessDeniedException(
+                "Role " + callerRole + " is not authorized to change room status via catalog update"
+            );
+        }
+        User statusActor = (statusChanged && principal != null && principal.getEmail() != null)
+            ? roomService.getUserByUsername(principal.getEmail())
+            : null;
 
         Room updatedRoom = roomService.updateRoomWithPatch(
             existing.getId(),
@@ -184,9 +204,10 @@ public class RoomController {
             request.isAreaSqmProvided(),
             request.getAreaSqm(),
             request.isBedConfigurationProvided(),
-            request.getBedConfiguration()
+            request.getBedConfiguration(),
+            statusActor
         );
-        return ResponseEntity.ok(mapRoomToDto(updatedRoom));
+        return ResponseEntity.ok(mapOperationalRoomToDto(updatedRoom, authentication, principal));
     }
 
     @DeleteMapping("/{roomPublicId}")
@@ -215,6 +236,7 @@ public class RoomController {
             @RequestParam(required = false) Integer floor,
             @RequestParam(required = false) String number,
             @RequestParam(required = false) RoomStatus status,
+            @RequestParam(required = false) OperationalRoomStatus operationalStatus,
             @RequestParam(required = false) RoomType roomType,
             Pageable pageable,
             Authentication authentication,
@@ -229,9 +251,9 @@ public class RoomController {
         }
 
         Page<Room> rooms = roomService.searchRoomsForProperties(
-            scopedPropertyIds, number, building, wing, floor, status, roomType, pageable
+            scopedPropertyIds, number, building, wing, floor, status, operationalStatus, roomType, pageable
         );
-        return ResponseEntity.ok(mapPageToDto(rooms));
+        return ResponseEntity.ok(mapOperationalPageToDto(rooms, authentication, principal));
     }
 
     @PutMapping("/employee/{roomPublicId}/status")
@@ -243,17 +265,123 @@ public class RoomController {
             @Valid @RequestBody RoomStatusUpdateRequest request,
             Authentication authentication,
             @AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null || principal.getEmail() == null) {
+            throw new AccessDeniedException("Authenticated user principal is required");
+        }
         Room existing = roomService.getRoomByPublicId(roomPublicId);
         requirePropertyAccess(authentication, existing.getPropertyId());
 
+        Role callerRole = extractCallerRole(authentication, principal);
+        OperationalRoomStatus currentOp = existing.getOperationalStatus() != null
+            ? existing.getOperationalStatus()
+            : OperationalRoomStatus.fromCoarseDefault(existing.getStatus());
+        OperationalRoomStatus targetOp = roomService.resolveLegacyCoarseTarget(
+            currentOp, request.getNewStatus(), callerRole
+        );
+        String reason = request.getUpdateReason();
+        if ((reason == null || reason.isBlank())
+                && RoomOperationalStateMachine.requiresReason(currentOp, targetOp, callerRole)) {
+            reason = "Legacy coarse status update";
+        }
+
         User user = roomService.getUserByUsername(principal.getEmail());
-        Room updatedRoom = roomService.updateRoomStatus(
+        Room updatedRoom = roomService.transitionOperationalStatus(
             existing.getId(),
-            request.getNewStatus(),
-            user
+            targetOp,
+            callerRole,
+            user,
+            reason,
+            request.getNotes()
         );
 
-        return ResponseEntity.ok(mapRoomToDto(updatedRoom));
+        return ResponseEntity.ok(mapOperationalRoomToDto(updatedRoom, authentication, principal));
+    }
+
+    @PutMapping("/employee/{roomPublicId}/operational-status")
+    @PreAuthorize("@hotelSecurity.isSuperAdmin(authentication) or @hotelSecurity.isActiveEmployee(authentication)")
+    public ResponseEntity<RoomResponseDto> transitionOperationalStatus(
+            @PathVariable UUID roomPublicId,
+            @Valid @RequestBody OperationalStatusTransitionRequestDto request,
+            Authentication authentication,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null || principal.getEmail() == null) {
+            throw new AccessDeniedException("Authenticated user principal is required");
+        }
+        Room existing = roomService.getRoomByPublicId(roomPublicId);
+        requirePropertyAccess(authentication, existing.getPropertyId());
+
+        Role callerRole = extractCallerRole(authentication, principal);
+        User actor = roomService.getUserByUsername(principal.getEmail());
+        Room updatedRoom = roomService.transitionOperationalStatus(
+            existing.getId(),
+            request.getNewOperationalStatus(),
+            callerRole,
+            actor,
+            request.getReason(),
+            request.getNotes()
+        );
+        return ResponseEntity.ok(mapOperationalRoomToDto(updatedRoom, authentication, principal));
+    }
+
+    @GetMapping("/employee/{roomPublicId}/status-history")
+    @PreAuthorize("(@hotelSecurity.isReadOnlyAuditor(authentication) or @hotelSecurity.canManageReservations(authentication)) " +
+                  "and @hotelSecurity.hasPropertyAccess(authentication, null)")
+    public ResponseEntity<Page<RoomStatusHistoryItemDto>> getRoomStatusHistory(
+            @PathVariable UUID roomPublicId,
+            Pageable pageable,
+            Authentication authentication) {
+        Room existing = roomService.getRoomByPublicId(roomPublicId);
+        requirePropertyAccess(authentication, existing.getPropertyId());
+
+        Property property = roomService.resolvePropertiesByIds(Set.of(existing.getPropertyId()))
+            .get(existing.getPropertyId());
+        Page<RoomStatusUpdate> history = roomService.getRoomStatusHistory(
+            existing.getId(), existing.getPropertyId(), pageable
+        );
+        return ResponseEntity.ok(history.map(item -> RoomStatusHistoryItemDto.from(item, property)));
+    }
+
+    @PostMapping("/employee/night-audit/stayover-rollover")
+    @PreAuthorize("hasRole('ADMIN') or @hotelSecurity.canManagePropertyStaff(authentication)")
+    public ResponseEntity<NightAuditRolloverResponseDto> runStayoverRollover(
+            @RequestParam(required = false) UUID propertyPublicId,
+            @RequestParam(required = false) String reason,
+            Authentication authentication,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null || principal.getEmail() == null) {
+            throw new AccessDeniedException("Authenticated user principal is required");
+        }
+        Long targetPropertyId;
+        if (propertyPublicId != null) {
+            targetPropertyId = roomService.resolvePropertyIdByPublicId(propertyPublicId);
+        } else if (principal.getAssignedPropertyIds() != null
+                && principal.getAssignedPropertyIds().size() == 1) {
+            targetPropertyId = principal.getAssignedPropertyIds().iterator().next();
+        } else if (!hotelSecurity.isSuperAdmin(authentication)
+                && principal.getAssignedPropertyIds() != null
+                && principal.getAssignedPropertyIds().size() > 1) {
+            throw new BusinessRuleException("propertyPublicId is required when managing multiple properties");
+        } else {
+            targetPropertyId = tenantContextResolver.getDefaultPropertyId();
+        }
+        requirePropertyAccess(authentication, targetPropertyId);
+
+        String resolvedReason = (reason != null && !reason.isBlank())
+            ? reason.trim()
+            : "Night Audit daily stayover rollover";
+        if (resolvedReason.length() > 160) {
+            throw new BusinessRuleException("Reason must not exceed 160 characters");
+        }
+        User actor = roomService.getUserByUsername(principal.getEmail());
+        int transitionedCount = roomService.runStayoverDirtyRolloverForProperty(
+            targetPropertyId, resolvedReason, actor, false
+        );
+        Property property = roomService.resolvePropertiesByIds(Set.of(targetPropertyId)).get(targetPropertyId);
+        return ResponseEntity.ok(new NightAuditRolloverResponseDto(
+            property != null ? property.getPublicId() : null,
+            transitionedCount,
+            resolvedReason
+        ));
     }
 
     // ========== PRIVATE HELPERS ==========
@@ -266,7 +394,7 @@ public class RoomController {
 
     private RoomResponseDto mapRoomToDto(Room room) {
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
-        return RoomResponseDto.from(room, properties.get(room.getPropertyId()));
+        return RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
     }
 
     private Page<RoomResponseDto> mapPageToDto(Page<Room> rooms) {
@@ -274,7 +402,41 @@ public class RoomController {
             .map(Room::getPropertyId)
             .collect(Collectors.toSet());
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
-        return rooms.map(room -> RoomResponseDto.from(room, properties.get(room.getPropertyId())));
+        return rooms.map(room -> RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId())));
+    }
+
+    private RoomResponseDto mapOperationalRoomToDto(Room room, Authentication authentication, UserPrincipal principal) {
+        Role callerRole = extractCallerRole(authentication, principal);
+        Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
+        return RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
+    }
+
+    private Page<RoomResponseDto> mapOperationalPageToDto(Page<Room> rooms, Authentication authentication, UserPrincipal principal) {
+        Role callerRole = extractCallerRole(authentication, principal);
+        Set<Long> propertyIds = rooms.getContent().stream()
+            .map(Room::getPropertyId)
+            .collect(Collectors.toSet());
+        Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
+        return rooms.map(room -> RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole));
+    }
+
+    private Role extractCallerRole(Authentication authentication, UserPrincipal principal) {
+        if (principal != null && principal.getDomainRole() != null) {
+            return principal.getDomainRole();
+        }
+        if (authentication != null) {
+            for (var authority : authentication.getAuthorities()) {
+                String name = authority.getAuthority();
+                if (name != null && name.startsWith("ROLE_")) {
+                    try {
+                        return Role.valueOf(name.substring("ROLE_".length()));
+                    } catch (IllegalArgumentException ignored) {
+                        // Continue scanning authorities
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // ========== INNER CLASSES ==========
@@ -313,7 +475,9 @@ public class RoomController {
     public static class RoomStatusUpdateRequest {
         @jakarta.validation.constraints.NotNull(message = "New status is required")
         private RoomStatus newStatus;
+        @jakarta.validation.constraints.Size(max = 500, message = "Notes must not exceed 500 characters")
         private String notes;
+        @jakarta.validation.constraints.Size(max = 160, message = "Update reason must not exceed 160 characters")
         private String updateReason;
 
         public RoomStatus getNewStatus() { return newStatus; }

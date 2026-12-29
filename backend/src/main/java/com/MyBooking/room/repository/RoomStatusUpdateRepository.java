@@ -6,6 +6,7 @@ import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomStatusUpdate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,6 +27,11 @@ public interface RoomStatusUpdateRepository extends JpaRepository<RoomStatusUpda
     // Find by room ID
     List<RoomStatusUpdate> findByRoomId(Long roomId);
     Page<RoomStatusUpdate> findByRoomId(Long roomId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"updatedBy", "room"})
+    Page<RoomStatusUpdate> findByRoomIdAndPropertyIdOrderByUpdatedAtDescIdDesc(
+            Long roomId, Long propertyId, Pageable pageable
+    );
     
     // Find by updated by user
     List<RoomStatusUpdate> findByUpdatedBy(User user);
