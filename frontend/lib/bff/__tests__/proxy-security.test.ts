@@ -19,9 +19,47 @@ import {
 const APP_ORIGIN = "https://app.mybooking.example";
 const BACKEND_ORIGIN = new URL("http://backend:8080");
 
-describe("proxy-allowlist (anti-SSRF & 22-prefix contract)", () => {
-  it("contains exactly 22 allowlisted prefixes across all 19 backend controllers", () => {
-    expect(BFF_PROXY_ALLOWLIST).toHaveLength(22);
+describe("proxy-allowlist (anti-SSRF & 24-prefix contract)", () => {
+  it("contains exactly 24 allowlisted prefixes across all 20 backend controllers", () => {
+    expect(BFF_PROXY_ALLOWLIST).toHaveLength(24);
+  });
+
+  it("allows P4-W4-T03 /api/room-attributes and /api/virtual-suites routes and flags mutations as CSRF/auth protected", () => {
+    const attrGet = resolveAllowedUpstreamUrl({
+      rawUrl: `${APP_ORIGIN}/api/bff/room-attributes?includeInactive=false`,
+      method: "GET",
+      backendInternalBaseUrl: BACKEND_ORIGIN,
+    });
+    expect(attrGet.ok).toBe(true);
+    if (attrGet.ok) {
+      expect(attrGet.matchedPrefix).toBe("/api/room-attributes");
+      expect(attrGet.upstreamUrl.pathname).toBe("/api/room-attributes");
+    }
+
+    const vsGet = resolveAllowedUpstreamUrl({
+      rawUrl: `${APP_ORIGIN}/api/bff/virtual-suites/01950000-0000-7000-8000-000000000099?checkIn=2027-01-10&checkOut=2027-01-12`,
+      method: "GET",
+      backendInternalBaseUrl: BACKEND_ORIGIN,
+    });
+    expect(vsGet.ok).toBe(true);
+    if (vsGet.ok) {
+      expect(vsGet.matchedPrefix).toBe("/api/virtual-suites");
+    }
+
+    const attrPatch = resolveAllowedUpstreamUrl({
+      rawUrl: `${APP_ORIGIN}/api/bff/room-attributes/01950000-0000-7000-8000-000000000099`,
+      method: "PATCH",
+      backendInternalBaseUrl: BACKEND_ORIGIN,
+    });
+    expect(attrPatch.ok).toBe(false);
+    if (!attrPatch.ok) {
+      expect(attrPatch.status).toBe(405);
+    }
+
+    expect(isMutatingHttpMethod("GET")).toBe(false);
+    expect(isMutatingHttpMethod("POST")).toBe(true);
+    expect(isMutatingHttpMethod("PUT")).toBe(true);
+    expect(isMutatingHttpMethod("DELETE")).toBe(true);
   });
 
   it("allows valid allowlisted paths and preserves query parameters against fixed backend origin", () => {

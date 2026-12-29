@@ -141,7 +141,7 @@ export function WorkspaceShell({
       {navGroups.map((group) => (
         <div key={group.label} className="space-y-1">
           {!collapsed && (
-            <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">
               {group.label}
             </p>
           )}
@@ -175,12 +175,6 @@ export function WorkspaceShell({
                   {item.icon}
                 </span>
                 {!collapsed && <span className="truncate">{item.label}</span>}
-                {!collapsed && isActive && !item.badge && (
-                  <span
-                    className="ml-auto h-1.5 w-1.5 rounded-full bg-[#E08E45] shadow-[0_0_8px_#E08E45]"
-                    aria-hidden="true"
-                  />
-                )}
                 {!collapsed && item.badge && (
                   <span
                     className={cn(
@@ -252,10 +246,10 @@ export function WorkspaceShell({
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <p className="font-display truncate text-sm font-bold tracking-tight text-sidebar-foreground">
-                    MYBOOKING
+                    Overlook
                   </p>
-                  <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                    Overlook OS
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    Operations
                   </p>
                 </div>
               )}
@@ -311,7 +305,7 @@ export function WorkspaceShell({
                   )}
                   <span
                     className={cn(
-                      "mt-1 inline-flex whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em]",
+                      "mt-1 inline-flex whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-medium",
                       getRoleBadgeClass(userRole),
                     )}
                   >
@@ -357,8 +351,8 @@ export function WorkspaceShell({
                     <OverlookBrandMark className="h-6 w-6" />
                     {t("brand.name")}
                   </DrawerTitle>
-                  <DrawerDescription className="font-mono text-xs">
-                    {userName} · {roleLabel}
+                  <DrawerDescription className="text-xs">
+                    {userName} ({roleLabel})
                   </DrawerDescription>
                 </DrawerHeader>
                 {showPropertySwitcher && (
@@ -391,7 +385,6 @@ export function WorkspaceShell({
               </div>
             ) : propertyLabel ? (
               <div className="ds-3d-card hidden items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium text-foreground sm:inline-flex">
-                <span className="h-2 w-2 rounded-full bg-[#E08E45]" aria-hidden="true" />
                 <span className="font-mono tracking-tight">{propertyLabel}</span>
               </div>
             ) : null}
@@ -473,7 +466,7 @@ export function WorkspaceShell({
             >
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-[#C9732B] dark:text-[#F0A45D]" />
-                <span className="font-medium">{t("shell.auditorBanner")}</span>
+                <span className="font-medium">Read-only audit mode — all changes are disabled.</span>
               </div>
               <StatusBadge status="READ_ONLY" />
             </div>

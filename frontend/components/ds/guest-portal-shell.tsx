@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
   BedDouble,
+  BookmarkCheck,
   Building2,
   CalendarDays,
   Compass,
@@ -16,7 +17,6 @@ import {
   MessageSquare,
   Moon,
   PartyPopper,
-  Sparkles,
   Sun,
   User,
 } from "lucide-react"
@@ -119,9 +119,8 @@ export function GuestPortalShell({
   const isEmployee = canAccessEmployeeConsole(user?.role)
   const isClient = isClientRole(user?.role)
   const flagshipProperty = properties[0]
-  const propertyBadgeLabel = flagshipProperty
-    ? `${flagshipProperty.code} · ${flagshipProperty.name}`
-    : "OVLK-01 · Overlook Flagship"
+  const propertyBadgeCode = flagshipProperty?.code ?? "OVLK-01"
+  const propertyBadgeName = flagshipProperty?.name ?? "Overlook Flagship"
 
   useEffect(() => {
     let active = true
@@ -156,8 +155,8 @@ export function GuestPortalShell({
   const mobileTabs = [
     { href: "/", label: t("guest.explore"), icon: Compass, match: (p: string) => p === "/" },
     { href: "/rooms", label: t("guest.suites"), icon: BedDouble, match: (p: string) => p === "/rooms" || p.startsWith("/rooms/") },
-    { href: "/events", label: t("guest.events"), icon: Sparkles, match: (p: string) => p === "/events" },
-    { href: "/my-reservations", label: t("guest.myStays"), icon: CalendarDays, match: (p: string) => p === "/my-reservations" || p === "/my-events" || p === "/my-feedback" },
+    { href: "/events", label: t("guest.events"), icon: CalendarDays, match: (p: string) => p === "/events" },
+    { href: "/my-reservations", label: t("guest.myStays"), icon: BookmarkCheck, match: (p: string) => p === "/my-reservations" || p === "/my-events" || p === "/my-feedback" },
     {
       href: isAuthenticated ? "/profile" : "/login",
       label: t("guest.account"),
@@ -194,11 +193,12 @@ export function GuestPortalShell({
             </Link>
 
             <span
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 text-[11px] font-medium text-muted-foreground max-w-[220px] truncate"
-              title={propertyBadgeLabel}
+              className="hidden xl:inline-flex items-center gap-1.5 text-xs text-muted-foreground max-w-[240px] truncate"
+              title={`${propertyBadgeCode} ${propertyBadgeName}`}
             >
-              <Building2 className="h-3.5 w-3.5 text-[var(--accent-copper)] shrink-0" />
-              <span className="truncate">{propertyBadgeLabel}</span>
+              <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <span className="font-mono text-[11px]">{propertyBadgeCode}</span>
+              <span className="truncate">{propertyBadgeName}</span>
             </span>
           </div>
 
@@ -222,7 +222,7 @@ export function GuestPortalShell({
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute inset-x-3 -bottom-[13px] h-[2px] rounded-full bg-gradient-to-r from-[#E08E45] to-[#C9732B]" />
+                    <span className="absolute inset-x-3 -bottom-[13px] h-[2px] bg-[#C9732B]" />
                   )}
                 </Link>
               )
@@ -444,8 +444,8 @@ export function GuestPortalShell({
           <div className="flex items-center gap-2">
             <GuestOverlookMark className="h-5 w-5" />
             <span className="font-display font-semibold text-foreground">MyBooking Overlook</span>
-            <span>·</span>
-            <span>{propertyBadgeLabel}</span>
+            <span className="font-mono text-[11px]">{propertyBadgeCode}</span>
+            <span>{propertyBadgeName}</span>
           </div>
           <div className="flex items-center gap-5">
             <Link href="/rooms" className="hover:text-foreground transition-colors">

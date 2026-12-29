@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   BedDouble,
   Building2,
@@ -38,11 +38,15 @@ import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
 import {
   API_ENDPOINTS,
   apiClient,
+  roomMerchandisingApi,
   type PaginatedResponse,
   type PropertySummary,
   type Room,
+  type RoomAttribute,
+  type VirtualSuite,
 } from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
+import { RoomAttributeIcon } from "@/lib/room-attribute-icons"
 import { cn } from "@/lib/utils"
 
 const SUITE_TYPE_OPTIONS = [
@@ -67,22 +71,47 @@ function formatNightlyRate(price: number, currency?: string): string {
 }
 
 function suiteTitle(room: Room): string {
+  const typeLabel = room.roomType.charAt(0) + room.roomType.slice(1).toLowerCase()
   return room.roomType === "DELUXE" || room.roomType === "FAMILY"
-    ? `Suite ${room.number} · ${room.roomType}`
-    : `Room ${room.number} · ${room.roomType}`
+    ? `Suite ${room.number}, ${typeLabel}`
+    : `Room ${room.number}, ${typeLabel}`
 }
 
 function formatSuiteHierarchy(room: Room): string {
   const parts: string[] = []
   if (room.building) parts.push(room.building)
   if (room.floor !== null && room.floor !== undefined) parts.push(`Floor ${room.floor}`)
-  return parts.join(" · ")
+  return parts.join(", ")
+}
+
+function parseAttributesParam(raw: string | null): string[] {
+  if (!raw) return []
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((c) => c.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  )
+}
+
+function formatSuiteComponents(components: VirtualSuite["components"]): string {
+  if (components.length === 2) {
+    return `Room ${components[0].number} and Room ${components[1].number}`
+  }
+  return `Rooms ${components.map((c) => c.number).join(", ")}`
 }
 
 export function RoomSearch() {
   const searchParams = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const requestSeqRef = useRef(0)
 
   const [properties, setProperties] = useState<PropertySummary[]>([])
+  const [attributeOptions, setAttributeOptions] = useState<RoomAttribute[]>([])
+  const [virtualSuites, setVirtualSuites] = useState<VirtualSuite[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +128,7 @@ export function RoomSearch() {
     guests: Number(searchParams.get("guests")) || 1,
     roomType: searchParams.get("roomType") ?? "all",
     maxPrice: searchParams.get("maxPrice") ?? "",
+    attributes: parseAttributesParam(searchParams.get("attributes")),
   })
 
   useEffect(() => {
@@ -113,12 +143,47 @@ export function RoomSearch() {
       .catch(() => {
         if (active) setProperties([])
       })
+    roomMerchandisingApi
+      .listAttributes(false)
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setAttributeOptions(list.filter((a) => a.active))
+        }
+      })
+      .catch(() => {
+        if (active) setAttributeOptions([])
+      })
     return () => {
       active = false
     }
   }, [])
 
+  const syncUrlParams = useCallback(
+    (activeFilters: typeof filters) => {
+      const qs = new URLSearchParams()
+      if (activeFilters.propertyPublicId && activeFilters.propertyPublicId !== "all") {
+        qs.set("propertyPublicId", activeFilters.propertyPublicId)
+      }
+      if (activeFilters.building.trim()) qs.set("building", activeFilters.building.trim())
+      if (activeFilters.floor.trim()) qs.set("floor", activeFilters.floor.trim())
+      if (activeFilters.checkIn) qs.set("checkIn", activeFilters.checkIn)
+      if (activeFilters.checkOut) qs.set("checkOut", activeFilters.checkOut)
+      if (activeFilters.guests > 1) qs.set("guests", String(activeFilters.guests))
+      if (activeFilters.roomType && activeFilters.roomType !== "all") {
+        qs.set("roomType", activeFilters.roomType)
+      }
+      if (activeFilters.maxPrice) qs.set("maxPrice", activeFilters.maxPrice)
+      if (activeFilters.attributes.length > 0) {
+        qs.set("attributes", activeFilters.attributes.join(","))
+      }
+      const query = qs.toString()
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    },
+    [pathname, router],
+  )
+
   const fetchRooms = useCallback(async (activeFilters: typeof filters) => {
+    const seq = ++requestSeqRef.current
     setLoading(true)
     setError(null)
     try {
@@ -157,20 +222,39 @@ export function RoomSearch() {
       if (activeFilters.maxPrice) {
         qs.set("maxPrice", activeFilters.maxPrice)
       }
+      if (activeFilters.attributes.length > 0) {
+        qs.set("attributes", activeFilters.attributes.join(","))
+      }
       qs.set("size", "50")
 
       const endpoint = qs.toString()
         ? `${API_ENDPOINTS.ROOMS.SEARCH}?${qs.toString()}`
         : API_ENDPOINTS.ROOMS.SEARCH
-      const response = await apiClient.get<PaginatedResponse<Room> | Room[]>(endpoint)
+
+      const [response, suitesResponse] = await Promise.all([
+        apiClient.get<PaginatedResponse<Room> | Room[]>(endpoint),
+        roomMerchandisingApi
+          .listVirtualSuites({
+            propertyPublicId:
+              activeFilters.propertyPublicId !== "all"
+                ? activeFilters.propertyPublicId
+                : undefined,
+            checkIn: validDates ? activeFilters.checkIn : undefined,
+            checkOut: validDates ? activeFilters.checkOut : undefined,
+            minCapacity: activeFilters.guests > 1 ? activeFilters.guests : undefined,
+          })
+          .catch(() => [] as VirtualSuite[]),
+      ])
+
+      if (seq !== requestSeqRef.current) return
+
       const list = Array.isArray(response) ? response : response.content ?? []
+      const parsedMax = activeFilters.maxPrice ? Number.parseFloat(activeFilters.maxPrice) : Number.NaN
+      const hasMaxPrice = Number.isFinite(parsedMax)
 
       let available = list.filter((room) => room.status !== "OUT_OF_SERVICE")
-      if (activeFilters.maxPrice) {
-        const max = Number.parseFloat(activeFilters.maxPrice)
-        if (Number.isFinite(max)) {
-          available = available.filter((room) => room.price <= max)
-        }
+      if (hasMaxPrice) {
+        available = available.filter((room) => room.price <= parsedMax)
       }
       if (activeFilters.roomType !== "all") {
         available = available.filter((room) => room.roomType === activeFilters.roomType)
@@ -178,15 +262,24 @@ export function RoomSearch() {
       if (activeFilters.guests > 1) {
         available = available.filter((room) => room.capacity >= activeFilters.guests)
       }
+      let filteredSuites = Array.isArray(suitesResponse) ? suitesResponse : []
+      if (hasMaxPrice) {
+        filteredSuites = filteredSuites.filter((suite) => suite.price <= parsedMax)
+      }
       setRooms(available)
+      setVirtualSuites(filteredSuites)
       setAppliedDates(validDates ? { checkIn: activeFilters.checkIn, checkOut: activeFilters.checkOut } : null)
     } catch (err) {
+      if (seq !== requestSeqRef.current) return
       console.error("Failed to fetch rooms:", err)
       setError("Unable to load suites from the hotel catalog right now.")
       setRooms([])
+      setVirtualSuites([])
       setAppliedDates(null)
     } finally {
-      setLoading(false)
+      if (seq === requestSeqRef.current) {
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -198,18 +291,31 @@ export function RoomSearch() {
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault()
     setFilterDrawerOpen(false)
+    syncUrlParams(filters)
     void fetchRooms(filters)
   }
 
   const handleTypePillClick = (value: string) => {
     const next = { ...filters, roomType: value }
     setFilters(next)
+    syncUrlParams(next)
     void fetchRooms(next)
   }
 
   const handlePropertyPillClick = (propertyPublicId: string) => {
     const next = { ...filters, propertyPublicId }
     setFilters(next)
+    syncUrlParams(next)
+    void fetchRooms(next)
+  }
+
+  const handleToggleAttribute = (code: string) => {
+    const nextAttributes = filters.attributes.includes(code)
+      ? filters.attributes.filter((item) => item !== code)
+      : [...filters.attributes, code]
+    const next = { ...filters, attributes: nextAttributes }
+    setFilters(next)
+    syncUrlParams(next)
     void fetchRooms(next)
   }
 
@@ -223,24 +329,26 @@ export function RoomSearch() {
       guests: 1,
       roomType: "all",
       maxPrice: "",
+      attributes: [] as string[],
     }
     setFilters(cleared)
     setFilterDrawerOpen(false)
+    syncUrlParams(cleared)
     void fetchRooms(cleared)
   }
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* Desktop Recessed 5-Field Floating Search Pill */}
+      {/* Desktop Search Bar */}
       <form
         onSubmit={handleSubmit}
-        className="hidden md:block ds-3d-card rounded-full p-2.5"
+        className="hidden md:block rounded-2xl border border-border bg-card p-2.5"
       >
         <div className="grid grid-cols-[1fr_1fr_0.7fr_0.85fr_0.75fr_auto] gap-2 items-center">
-          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
             <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-checkin" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="search-checkin" className="block text-xs font-medium text-muted-foreground">
                 Check-in
               </label>
               <Input
@@ -248,15 +356,15 @@ export function RoomSearch() {
                 type="date"
                 value={filters.checkIn}
                 onChange={(e) => setFilters((prev) => ({ ...prev, checkIn: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
             <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-checkout" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="search-checkout" className="block text-xs font-medium text-muted-foreground">
                 Check-out
               </label>
               <Input
@@ -265,22 +373,22 @@ export function RoomSearch() {
                 value={filters.checkOut}
                 min={filters.checkIn || undefined}
                 onChange={(e) => setFilters((prev) => ({ ...prev, checkOut: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
             <Users className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-guests" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="search-guests" className="block text-xs font-medium text-muted-foreground">
                 Guests
               </label>
               <Select
                 value={String(filters.guests)}
                 onValueChange={(val) => setFilters((prev) => ({ ...prev, guests: Number(val) }))}
               >
-                <SelectTrigger id="search-guests" className="h-5 border-0 bg-transparent p-0 font-mono text-xs shadow-none focus:ring-0">
+                <SelectTrigger id="search-guests" className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums shadow-none focus:ring-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -293,9 +401,9 @@ export function RoomSearch() {
             </div>
           </div>
 
-          <div className="rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
-            <label htmlFor="search-type" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              Suite Type
+          <div className="rounded-xl bg-muted/40 px-3.5 py-1.5">
+            <label htmlFor="search-type" className="block text-xs font-medium text-muted-foreground">
+              Suite type
             </label>
             <Select
               value={filters.roomType}
@@ -305,7 +413,7 @@ export function RoomSearch() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="all">All types</SelectItem>
                 <SelectItem value="SINGLE">Single</SelectItem>
                 <SelectItem value="DOUBLE">Double</SelectItem>
                 <SelectItem value="DELUXE">Deluxe</SelectItem>
@@ -314,11 +422,11 @@ export function RoomSearch() {
             </Select>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-xl bg-muted/40 px-3.5 py-1.5">
             <DollarSign className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-max-price" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                Max Price
+              <label htmlFor="search-max-price" className="block text-xs font-medium text-muted-foreground">
+                Max price
               </label>
               <Input
                 id="search-max-price"
@@ -327,7 +435,7 @@ export function RoomSearch() {
                 placeholder="Any"
                 value={filters.maxPrice}
                 onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
               />
             </div>
           </div>
@@ -335,10 +443,10 @@ export function RoomSearch() {
           <Button
             type="submit"
             disabled={loading}
-            className="h-11 rounded-full px-5 ds-3d-copper-btn border-0 font-semibold text-sm shrink-0"
+            className="h-11 rounded-xl px-5 ds-3d-copper-btn border-0 font-semibold text-sm shrink-0"
           >
             <Search className="h-4 w-4 mr-2" />
-            Search Suites
+            Search suites
           </Button>
         </div>
       </form>
@@ -437,12 +545,47 @@ export function RoomSearch() {
                   />
                 </div>
               </div>
+              {attributeOptions.length > 0 && (
+                <div className="space-y-2">
+                  <Label className="text-xs text-muted-foreground">Suite features</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {attributeOptions.map((attr) => {
+                      const active = filters.attributes.includes(attr.code)
+                      return (
+                        <button
+                          key={attr.code}
+                          type="button"
+                          onClick={() =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              attributes: prev.attributes.includes(attr.code)
+                                ? prev.attributes.filter((item) => item !== attr.code)
+                                : [...prev.attributes, attr.code],
+                            }))
+                          }
+                          aria-pressed={active}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                            active
+                              ? "border-[var(--accent-copper)] bg-[var(--accent-copper)]/10 text-foreground"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <RoomAttributeIcon iconKey={attr.iconKey} className="h-3.5 w-3.5" />
+                          {attr.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-2.5 pt-2">
-                <Button type="button" variant="outline" onClick={handleReset} className="flex-1 rounded-xl">
+                <Button type="button" variant="outline" onClick={handleReset} className="flex-1 rounded-lg">
                   Reset
                 </Button>
-                <Button type="submit" className="flex-1 rounded-xl ds-3d-copper-btn border-0 font-semibold">
-                  Apply Filters
+                <Button type="submit" className="flex-1 rounded-lg ds-3d-copper-btn border-0 font-semibold">
+                  Apply filters
                 </Button>
               </div>
             </form>
@@ -488,16 +631,45 @@ export function RoomSearch() {
         </div>
       )}
 
+      {/* ABS Attribute Filter Chips (Desktop) */}
+      {attributeOptions.length > 0 && (
+        <div
+          className="hidden md:flex flex-wrap items-center gap-2"
+          aria-label="Filter by suite features"
+        >
+          {attributeOptions.map((attr) => {
+            const active = filters.attributes.includes(attr.code)
+            return (
+              <button
+                key={attr.code}
+                type="button"
+                onClick={() => handleToggleAttribute(attr.code)}
+                aria-pressed={active}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                  active
+                    ? "border-[var(--accent-copper)] bg-[var(--accent-copper)]/10 text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <RoomAttributeIcon iconKey={attr.iconKey} className="h-3.5 w-3.5" />
+                {attr.name}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {/* Results Header */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span className="font-mono tabular-nums">
+        <span className="tabular-nums">
           {loading
             ? "Loading suites..."
             : appliedDates
-              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} – ${appliedDates.checkOut}`
-              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} · Select dates for live availability`}
+              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} to ${appliedDates.checkOut}`
+              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} — Select dates for live availability`}
         </span>
-        {(filters.propertyPublicId !== "all" || filters.building || filters.floor || filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1) && (
+        {(filters.propertyPublicId !== "all" || filters.building || filters.floor || filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1 || filters.attributes.length > 0) && (
           <button
             type="button"
             onClick={handleReset}
@@ -563,11 +735,11 @@ export function RoomSearch() {
             return (
             <article
               key={room.publicId}
-              className="ds-3d-card rounded-[22px] p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4 transition-transform duration-200 hover:-translate-y-0.5"
+              className="rounded-xl border border-border bg-card p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4"
             >
               <Link
                 href={detailHref}
-                className="block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
+                className="block sm:w-56 shrink-0 overflow-hidden rounded-lg bg-muted aspect-[16/10] sm:aspect-[4/3]"
               >
                 <img
                   src={getSuiteImage(room.roomType)}
@@ -575,7 +747,7 @@ export function RoomSearch() {
                   loading="lazy"
                   width={600}
                   height={450}
-                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                  className="h-full w-full object-cover"
                 />
               </Link>
 
@@ -589,18 +761,18 @@ export function RoomSearch() {
                       {suiteTitle(room)}
                     </Link>
                     {appliedDates && (
-                      <span className="shrink-0 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                        Available for dates
+                      <span className="shrink-0 inline-flex items-center rounded-md bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        Available
                       </span>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
-                      {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
+                      {room.capacity} {room.capacity === 1 ? "guest" : "guests"}
                     </span>
                     {room.areaSqm !== null && room.areaSqm !== undefined && (
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <span className="inline-flex items-center gap-1 tabular-nums">
                         <Maximize2 className="h-3 w-3" />
                         {room.areaSqm} m²
                       </span>
@@ -613,10 +785,10 @@ export function RoomSearch() {
                     )}
                   </div>
                   {(formatSuiteHierarchy(room) || (properties.length > 1 && room.propertyCode)) && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                       {properties.length > 1 && room.propertyCode && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground">
-                          <Building2 className="h-2.5 w-2.5 text-[var(--accent-copper)]" />
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-foreground">
+                          <Building2 className="h-3 w-3 text-muted-foreground" />
                           {room.propertyCode}
                         </span>
                       )}
@@ -628,14 +800,27 @@ export function RoomSearch() {
                       )}
                     </div>
                   )}
+                  {room.attributes && room.attributes.length > 0 && (
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      {room.attributes.slice(0, 4).map((attr) => (
+                        <span key={attr.code} className="inline-flex items-center gap-1">
+                          <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3" />
+                          {attr.name}
+                        </span>
+                      ))}
+                      {room.attributes.length > 4 && (
+                        <span>+{room.attributes.length - 4} more</span>
+                      )}
+                    </p>
+                  )}
                   {room.description && (
                     <p className="text-xs text-muted-foreground line-clamp-2">
                       {room.description}
                     </p>
                   )}
-                  <p className="font-mono text-xl font-bold tabular-nums text-foreground pt-0.5">
+                  <p className="text-xl font-bold tabular-nums text-foreground pt-0.5">
                     {formatNightlyRate(room.price, room.currency)}
-                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                    <span className="text-xs font-normal text-muted-foreground">
                       {" "}
                       / night
                     </span>
@@ -645,13 +830,14 @@ export function RoomSearch() {
                 <div className="flex items-center gap-2.5">
                   <Button
                     size="sm"
+                    variant="outline"
                     onClick={() => setSelectedRoom(room)}
-                    className="flex-1 rounded-xl ds-3d-copper-btn border-0 font-semibold"
+                    className="flex-1 rounded-lg font-medium border-[var(--accent-copper)]/40 text-foreground hover:bg-[var(--accent-copper)]/10"
                   >
-                    Book Suite
+                    Book suite
                   </Button>
-                  <Button asChild size="sm" variant="outline" className="flex-1 rounded-xl">
-                    <Link href={detailHref}>View Suite</Link>
+                  <Button asChild size="sm" variant="ghost" className="flex-1 rounded-lg">
+                    <Link href={detailHref}>View suite</Link>
                   </Button>
                 </div>
               </div>
@@ -659,6 +845,84 @@ export function RoomSearch() {
             )
           })}
         </div>
+      )}
+
+      {/* Virtual Suites (Combined Connecting Rooms) */}
+      {!loading && !error && virtualSuites.length > 0 && (
+        <section className="space-y-4 pt-4 border-t border-border">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
+              Combined virtual suites
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Connecting rooms paired into larger residences. Request directly through Front Desk.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {virtualSuites.map((suite) => (
+              <div
+                key={suite.publicId}
+                className="rounded-xl border border-border bg-card p-5 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg font-bold text-foreground">
+                      {suite.name}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {properties.length > 1 && suite.propertyCode ? `${suite.propertyCode} — ` : ""}
+                      Combines {formatSuiteComponents(suite.components)}
+                    </p>
+                  </div>
+                  {appliedDates && suite.available !== null && suite.available !== undefined && (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
+                        suite.available
+                          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                          : "bg-rose-500/12 text-rose-700 dark:text-rose-300",
+                      )}
+                    >
+                      {suite.available ? "Available" : "Unavailable"}
+                    </span>
+                  )}
+                </div>
+                {suite.description && (
+                  <p className="text-sm text-muted-foreground line-clamp-2">{suite.description}</p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <Users className="h-3.5 w-3.5" />
+                    Up to {suite.capacity} guests
+                  </span>
+                  <span className="font-bold tabular-nums text-foreground">
+                    {formatNightlyRate(suite.price, suite.currency)}
+                    <span className="text-xs font-normal text-muted-foreground"> / night</span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-3 pt-1 text-xs">
+                  {suite.components.map((comp) => {
+                    const compQs = new URLSearchParams()
+                    if (appliedDates) {
+                      compQs.set("checkIn", appliedDates.checkIn)
+                      compQs.set("checkOut", appliedDates.checkOut)
+                    }
+                    const suffix = compQs.toString() ? `?${compQs.toString()}` : ""
+                    return (
+                      <Link
+                        key={comp.roomPublicId}
+                        href={`/rooms/${comp.roomPublicId}${suffix}`}
+                        className="font-medium text-[var(--accent-copper)] hover:underline"
+                      >
+                        View Room {comp.number}
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {selectedRoom && (

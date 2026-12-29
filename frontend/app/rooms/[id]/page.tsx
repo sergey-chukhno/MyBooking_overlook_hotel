@@ -8,12 +8,13 @@ import {
   BedDouble,
   Building2,
   CalendarDays,
+  Check,
   CheckCircle2,
+  DoorOpen,
   Gift,
   Layers,
   Lock,
   Maximize2,
-  Sparkles,
   Users,
   XCircle,
 } from "lucide-react"
@@ -30,10 +31,14 @@ import {
   apiClient,
   loyaltyApi,
   reservationApi,
+  roomMerchandisingApi,
   type LoyaltyAccount,
   type Room,
+  type RoomConnection,
+  type VirtualSuiteSummary,
 } from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
+import { CONNECTION_TYPE_LABELS, RoomAttributeIcon } from "@/lib/room-attribute-icons"
 
 const MAX_REDEEM_POINTS_PER_TX = 10_000
 const POINT_DOLLAR_VALUE = 0.01 // Matches LoyaltyService.calculatePointsDiscountAmount
@@ -65,6 +70,8 @@ function RoomDetailsContent() {
   const roomPublicId = params?.id ?? ""
 
   const [room, setRoom] = useState<Room | null>(null)
+  const [connections, setConnections] = useState<RoomConnection[]>([])
+  const [virtualSuites, setVirtualSuites] = useState<VirtualSuiteSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -89,17 +96,24 @@ function RoomDetailsContent() {
     if (!roomPublicId) return
     setLoading(true)
     setError(null)
-    apiClient
-      .get<Room>(API_ENDPOINTS.ROOMS.GET(roomPublicId))
-      .then((data) => {
+    Promise.all([
+      apiClient.get<Room>(API_ENDPOINTS.ROOMS.GET(roomPublicId)),
+      roomMerchandisingApi.getRoomConnections(roomPublicId).catch(() => [] as RoomConnection[]),
+      roomMerchandisingApi.getRoomVirtualSuites(roomPublicId).catch(() => [] as VirtualSuiteSummary[]),
+    ])
+      .then(([data, conns, suites]) => {
         if (active) {
           setRoom(data)
+          setConnections(Array.isArray(conns) ? conns : [])
+          setVirtualSuites(Array.isArray(suites) ? suites.filter((s) => s.active) : [])
           setGuests((prev) => Math.min(Math.max(prev, 1), data.capacity))
         }
       })
       .catch(() => {
         if (active) {
           setRoom(null)
+          setConnections([])
+          setVirtualSuites([])
           setError("This suite could not be found or is no longer available.")
         }
       })
@@ -228,9 +242,12 @@ function RoomDetailsContent() {
   }
 
   const suiteTitle = room
-    ? room.roomType === "DELUXE" || room.roomType === "FAMILY"
-      ? `Suite ${room.number} · ${room.roomType}`
-      : `Room ${room.number} · ${room.roomType}`
+    ? (() => {
+        const typeLabel = room.roomType.charAt(0) + room.roomType.slice(1).toLowerCase()
+        return room.roomType === "DELUXE" || room.roomType === "FAMILY"
+          ? `Suite ${room.number}, ${typeLabel}`
+          : `Room ${room.number}, ${typeLabel}`
+      })()
     : ""
 
   const equipmentList = useMemo(() => {
@@ -285,7 +302,7 @@ function RoomDetailsContent() {
             <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8 items-start">
               {/* Left Column — Editorial Photography & Suite Details */}
               <div className="space-y-6">
-                <div className="overflow-hidden rounded-[24px] border border-border/80 bg-muted aspect-[16/10] shadow-[0_20px_50px_-24px_rgba(15,23,42,0.28)]">
+                <div className="overflow-hidden rounded-xl border border-border bg-muted aspect-[16/10]">
                   <img
                     src={getSuiteImage(room.roomType)}
                     alt={suiteTitle}
@@ -296,26 +313,30 @@ function RoomDetailsContent() {
                   />
                 </div>
 
-                <div className="ds-3d-card rounded-[24px] p-6 space-y-5">
+                <div className="rounded-xl border border-border bg-card p-6 space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
                         {suiteTitle}
                       </h1>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
                         {room.propertyCode && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
-                            <Building2 className="h-3 w-3 text-[var(--accent-copper)]" />
-                            {room.propertyCode}
-                            {room.propertyName ? ` · ${room.propertyName}` : ""}
+                          <span className="inline-flex items-center gap-1.5 text-foreground font-medium">
+                            <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span>{room.propertyCode}</span>
+                            {room.propertyName && (
+                              <span className="text-muted-foreground font-normal">
+                                {room.propertyName}
+                              </span>
+                            )}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                        <span className="inline-flex items-center gap-1.5">
                           <Users className="h-3.5 w-3.5" />
-                          Up to {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
+                          Up to {room.capacity} {room.capacity === 1 ? "guest" : "guests"}
                         </span>
                         {(room.building || room.wing || (room.floor !== null && room.floor !== undefined)) && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                          <span className="inline-flex items-center gap-1.5">
                             <Layers className="h-3.5 w-3.5" />
                             {[
                               room.building,
@@ -323,22 +344,22 @@ function RoomDetailsContent() {
                               room.floor !== null && room.floor !== undefined ? `Floor ${room.floor}` : null,
                             ]
                               .filter(Boolean)
-                              .join(" · ")}
+                              .join(", ")}
                           </span>
                         )}
                         {room.areaSqm !== null && room.areaSqm !== undefined && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono tabular-nums">
-                            <Maximize2 className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Maximize2 className="h-3.5 w-3.5" />
                             {room.areaSqm} m²
                           </span>
                         )}
                         {room.bedConfiguration && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1">
+                          <span className="inline-flex items-center gap-1.5">
                             <BedDouble className="h-3.5 w-3.5" />
                             {room.bedConfiguration}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-mono font-semibold tabular-nums text-foreground">
+                        <span className="font-semibold tabular-nums text-foreground">
                           {formatMoney(room.price, room.currency)} / night
                         </span>
                       </div>
@@ -347,15 +368,15 @@ function RoomDetailsContent() {
                       <StatusBadge status="OUT_OF_SERVICE" />
                     ) : availability.checked && !availability.checking && hasValidDateRange ? (
                       <span
-                        className={`shrink-0 inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
+                        className={`shrink-0 inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
                           availability.available
-                            ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                            : "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : "bg-rose-500/12 text-rose-700 dark:text-rose-300"
                         }`}
                       >
                         {availability.available
-                          ? `Available · ${dateRangeLabel}`
-                          : `Unavailable · ${dateRangeLabel}`}
+                          ? `Available for ${dateRangeLabel}`
+                          : `Unavailable for ${dateRangeLabel}`}
                       </span>
                     ) : null}
                   </div>
@@ -364,32 +385,126 @@ function RoomDetailsContent() {
                     <>
                       <Separator />
                       <div className="space-y-2">
-                        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          Suite Overview
+                        <h2 className="text-sm font-semibold text-foreground">
+                          Suite overview
                         </h2>
-                        <p className="text-sm leading-relaxed text-foreground/90">
+                        <p className="text-sm leading-relaxed text-muted-foreground">
                           {room.description}
                         </p>
                       </div>
                     </>
                   )}
 
-                  {equipmentList.length > 0 && (
+                  {((room.attributes && room.attributes.length > 0) || equipmentList.length > 0) && (
                     <>
                       <Separator />
                       <div className="space-y-3">
-                        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          Suite Features
+                        <h2 className="text-sm font-semibold text-foreground">
+                          Suite features
                         </h2>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
+                          {(room.attributes ?? []).map((attr) => (
+                            <div key={attr.code} className="flex items-center justify-between gap-2 text-foreground">
+                              <span className="inline-flex items-center gap-2">
+                                <RoomAttributeIcon iconKey={attr.iconKey} className="h-4 w-4 text-muted-foreground" />
+                                {attr.name}
+                              </span>
+                              {attr.supplementPrice > 0 && (
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  +{formatMoney(attr.supplementPrice, attr.currency)}
+                                </span>
+                              )}
+                            </div>
+                          ))}
                           {equipmentList.map((item) => (
-                            <span
-                              key={item}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-foreground"
-                            >
-                              <Sparkles className="h-3 w-3 text-[var(--accent-copper)]" />
+                            <div key={item} className="flex items-center gap-2 text-foreground">
+                              <Check className="h-4 w-4 text-muted-foreground" />
                               {item}
-                            </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {connections.length > 0 && (
+                    <>
+                      <Separator />
+                      <div className="space-y-3">
+                        <h2 className="text-sm font-semibold text-foreground">
+                          Connecting rooms
+                        </h2>
+                        <div className="divide-y divide-border rounded-lg border border-border">
+                          {connections.map((conn) => {
+                            const connParams = new URLSearchParams()
+                            if (hasValidDateRange) {
+                              connParams.set("checkIn", checkIn)
+                              connParams.set("checkOut", checkOut)
+                            }
+                            const connHref = connParams.toString()
+                              ? `/rooms/${conn.targetRoomPublicId}?${connParams.toString()}`
+                              : `/rooms/${conn.targetRoomPublicId}`
+                            const typeLabel =
+                              conn.targetRoomType.charAt(0) + conn.targetRoomType.slice(1).toLowerCase()
+                            return (
+                              <Link
+                                key={conn.targetRoomPublicId}
+                                href={connHref}
+                                className="flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-muted/40 transition-colors"
+                              >
+                                <span className="flex items-center gap-3 min-w-0">
+                                  <DoorOpen className="h-4 w-4 text-muted-foreground shrink-0" />
+                                  <span className="min-w-0">
+                                    <span className="block font-medium text-foreground truncate">
+                                      Room {conn.targetRoomNumber}, {typeLabel}
+                                    </span>
+                                    <span className="block text-xs text-muted-foreground">
+                                      {CONNECTION_TYPE_LABELS[conn.connectionType] ?? conn.connectionType}
+                                      {conn.floor !== null && conn.floor !== undefined
+                                        ? `, Floor ${conn.floor}`
+                                        : ""}
+                                    </span>
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-medium tabular-nums text-foreground">
+                                  {formatMoney(conn.price, conn.currency)} / night
+                                </span>
+                              </Link>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {virtualSuites.length > 0 && (
+                    <>
+                      <Separator />
+                      <div className="space-y-3">
+                        <div className="space-y-0.5">
+                          <h2 className="text-sm font-semibold text-foreground">
+                            Part of combined virtual suites
+                          </h2>
+                          <p className="text-xs text-muted-foreground">
+                            Available as a combined residence through Front Desk.
+                          </p>
+                        </div>
+                        <div className="divide-y divide-border rounded-lg border border-border">
+                          {virtualSuites.map((suite) => (
+                            <div
+                              key={suite.publicId}
+                              className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-foreground truncate">{suite.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  Up to {suite.capacity} guests
+                                </p>
+                              </div>
+                              <span className="shrink-0 font-medium tabular-nums text-foreground">
+                                {formatMoney(suite.price, suite.currency)} / night
+                              </span>
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -400,7 +515,7 @@ function RoomDetailsContent() {
 
               {/* Right Column — Desktop Live Reservation Card (Guests & Clients) */}
               <div className="hidden lg:block sticky top-24">
-                <div className="ds-3d-card rounded-[24px] p-6 space-y-5">
+                <div className="rounded-xl border border-border bg-card p-6 space-y-5">
                   <div className="flex items-baseline justify-between">
                     <h2 className="font-display text-xl font-bold text-foreground">
                       Reserve This Suite
@@ -567,8 +682,8 @@ function RoomDetailsContent() {
                           >
                             {submitting ? "Confirming..." : "Confirm Reservation"}
                           </Button>
-                          <p className="text-center text-[11px] text-muted-foreground">
-                            Instant confirmation · Free cancellation before check-in
+                          <p className="text-center text-xs text-muted-foreground">
+                            Instant confirmation, free cancellation before check-in
                           </p>
                         </>
                       ) : (
@@ -608,7 +723,7 @@ function RoomDetailsContent() {
                       {isUnavailableForDates
                         ? "Unavailable for selected dates"
                         : hasValidDateRange
-                          ? `${pricing.nights} ${pricing.nights === 1 ? "night" : "nights"} · ${formatMoney(pricing.total, room.currency)}`
+                          ? `${pricing.nights} ${pricing.nights === 1 ? "night" : "nights"} — ${formatMoney(pricing.total, room.currency)}`
                           : "Select dates for availability"}
                     </p>
                   </div>
