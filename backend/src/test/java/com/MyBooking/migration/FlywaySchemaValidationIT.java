@@ -90,6 +90,8 @@ class FlywaySchemaValidationIT {
         put("property", "room");
         put("room", "room");
         put("room_photo", "room");
+        put("room_attribute", "room");
+        put("virtual_suite", "room");
         put("equipment", "room");
         put("installation", "room");
         put("reservation", "booking");
@@ -110,6 +112,9 @@ class FlywaySchemaValidationIT {
     private static final Map<String, String> TIER_B_TABLE_SCHEMAS = new LinkedHashMap<>() {{
         put("notification_preference", "auth");
         put("room_status_update", "room");
+        put("room_attribute_assignment", "room");
+        put("room_connection", "room");
+        put("virtual_suite_component", "room");
         put("employee_training", "work");
         put("employee_property_assignment", "work");
         put("event_notification", "event");
@@ -149,9 +154,36 @@ class FlywaySchemaValidationIT {
     @DisplayName("IDP-T03..T05 / P4-W1..W2-T02: Flyway V1..V16 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
     void flywayV1ThroughV16_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(16);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(19);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
+
+        // P4-W4-T03 (V19): 10 curated ABS attributes seeded with valid RFC 9562 UUIDv7s
+        Integer seededAttrCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM room.room_attribute WHERE active = TRUE", Integer.class);
+        assertThat(seededAttrCount).isEqualTo(10);
+        List<UUID> seededAttrIds = jdbcTemplate.queryForList(
+                "SELECT public_id FROM room.room_attribute", UUID.class);
+        assertThat(seededAttrIds).allSatisfy(id -> {
+            assertThat(id.version()).isEqualTo(7);
+            assertThat(id.variant()).isEqualTo(2);
+        });
+
+        // P4-W4-T03 (V19): chk_room_connection_order rejects room_a_id >= room_b_id
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.room_connection (property_id, room_a_id, room_b_id, connection_type) VALUES (1, 1, 1, 'INTERIOR_DOOR')"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+
+        // P4-W4-T03 (V19): uq_virtual_suite_property_code rejects duplicate suite code in same property
+        jdbcTemplate.update(
+                "INSERT INTO room.virtual_suite (public_id, property_id, code, name, price, currency, capacity, active) " +
+                "VALUES ('01900000-0019-7000-8000-0000000000f1'::uuid, 1, 'VS_FLYWAY_DUP', 'Flyway Test Suite', 500.00, 'EUR', 4, TRUE)"
+        );
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.virtual_suite (public_id, property_id, code, name, price, currency, capacity, active) " +
+                "VALUES ('01900000-0019-7000-8000-0000000000f2'::uuid, 1, 'VS_FLYWAY_DUP', 'Dup Suite', 550.00, 'EUR', 4, TRUE)"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+        jdbcTemplate.update("DELETE FROM room.virtual_suite WHERE code = 'VS_FLYWAY_DUP'");
 
         // P4-W2-T02: auth.app_user.role accepts all 10 granular roles (VARCHAR(32)) and rejects invalid roles
         User eventCoord = userRepository.saveAndFlush(new User(

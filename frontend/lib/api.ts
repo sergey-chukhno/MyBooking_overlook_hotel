@@ -427,7 +427,115 @@ export interface NightAuditRolloverResponse {
   reason: string
 }
 
-// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy, P4-W4-T02 7-state ops)
+// ==================== ABS ATTRIBUTES, CONNECTIONS & VIRTUAL SUITES (P4-W4-T03) ====================
+
+export type RoomAttributeCategory =
+  | "VIEW"
+  | "BEDDING"
+  | "OUTDOOR"
+  | "ACCESSIBILITY"
+  | "WELLNESS"
+  | "FAMILY"
+  | "WORKSPACE"
+
+export type RoomConnectionType =
+  | "INTERIOR_DOOR"
+  | "ADJACENT_BALCONY"
+  | "SHARED_FOYER"
+
+export interface RoomAttributeSummary {
+  publicId: string
+  code: string
+  name: string
+  category: RoomAttributeCategory
+  supplementPrice: number
+  currency: string
+  iconKey?: string | null
+}
+
+export interface RoomAttribute extends RoomAttributeSummary {
+  active: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface RoomAttributeRequest {
+  code: string
+  name: string
+  category: RoomAttributeCategory
+  supplementPrice: number
+  currency: string
+  iconKey?: string | null
+  active?: boolean
+}
+
+export interface RoomConnection {
+  targetRoomPublicId: string
+  targetRoomNumber: string
+  targetRoomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
+  building?: string | null
+  wing?: string | null
+  floor?: number | null
+  capacity: number
+  price: number
+  currency: string
+  connectionType: RoomConnectionType
+}
+
+export interface VirtualSuiteComponent {
+  roomPublicId: string
+  number: string
+  roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
+  building?: string | null
+  wing?: string | null
+  floor?: number | null
+  capacity: number
+  price: number
+  currency: string
+  status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+}
+
+export interface VirtualSuite {
+  publicId: string
+  propertyPublicId?: string | null
+  propertyCode?: string | null
+  propertyName?: string | null
+  code: string
+  name: string
+  description?: string | null
+  price: number
+  currency: string
+  capacity: number
+  active: boolean
+  available?: boolean | null
+  components: VirtualSuiteComponent[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface VirtualSuiteSummary {
+  publicId: string
+  code: string
+  name: string
+  price: number
+  currency: string
+  capacity: number
+  active: boolean
+}
+
+export interface VirtualSuiteRequest {
+  propertyPublicId?: string | null
+  code: string
+  name: string
+  description?: string | null
+  price: number
+  currency: string
+  capacity: number
+  active?: boolean
+  componentRoomPublicIds: string[]
+}
+
+// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy, P4-W4-T02 7-state ops, P4-W4-T03 ABS)
 export interface Room {
   publicId: string
   id?: string
@@ -442,6 +550,7 @@ export interface Room {
   status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
   operationalStatus?: OperationalRoomStatus | null
   allowedNextStatuses?: OperationalRoomStatus[] | null
+  attributes?: RoomAttributeSummary[] | null
   description?: string
   equipment?: string
   building?: string | null
@@ -2051,6 +2160,104 @@ export const roomOperationalApi = {
     return apiClient.post<NightAuditRolloverResponse>(
       `/rooms/employee/night-audit/stayover-rollover${suffix}`,
     )
+  },
+}
+
+// ==================== ABS ATTRIBUTES, CONNECTIONS & VIRTUAL SUITES API (P4-W4-T03) ====================
+
+export const roomMerchandisingApi = {
+  listAttributes: async (includeInactive = false): Promise<RoomAttribute[]> => {
+    const suffix = includeInactive ? "?includeInactive=true" : ""
+    return apiClient.get<RoomAttribute[]>(`/room-attributes${suffix}`)
+  },
+  createAttribute: async (body: RoomAttributeRequest): Promise<RoomAttribute> => {
+    return apiClient.post<RoomAttribute>("/room-attributes", body)
+  },
+  updateAttribute: async (
+    publicId: string,
+    body: RoomAttributeRequest,
+  ): Promise<RoomAttribute> => {
+    return apiClient.put<RoomAttribute>(`/room-attributes/${publicId}`, body)
+  },
+  deleteAttribute: async (publicId: string): Promise<void> => {
+    await apiClient.delete<void>(`/room-attributes/${publicId}`)
+  },
+  getRoomAttributes: async (roomPublicId: string): Promise<RoomAttributeSummary[]> => {
+    return apiClient.get<RoomAttributeSummary[]>(`/rooms/${roomPublicId}/attributes`)
+  },
+  replaceRoomAttributes: async (
+    roomPublicId: string,
+    attributeCodes: string[],
+  ): Promise<RoomAttributeSummary[]> => {
+    return apiClient.put<RoomAttributeSummary[]>(`/rooms/${roomPublicId}/attributes`, {
+      attributeCodes,
+    })
+  },
+  getRoomConnections: async (roomPublicId: string): Promise<RoomConnection[]> => {
+    return apiClient.get<RoomConnection[]>(`/rooms/${roomPublicId}/connections`)
+  },
+  createRoomConnection: async (
+    roomPublicId: string,
+    targetRoomPublicId: string,
+    connectionType: RoomConnectionType = "INTERIOR_DOOR",
+  ): Promise<RoomConnection> => {
+    return apiClient.post<RoomConnection>(`/rooms/${roomPublicId}/connections`, {
+      targetRoomPublicId,
+      connectionType,
+    })
+  },
+  deleteRoomConnection: async (
+    roomPublicId: string,
+    targetRoomPublicId: string,
+  ): Promise<void> => {
+    await apiClient.delete<void>(`/rooms/${roomPublicId}/connections/${targetRoomPublicId}`)
+  },
+  getRoomVirtualSuites: async (roomPublicId: string): Promise<VirtualSuiteSummary[]> => {
+    return apiClient.get<VirtualSuiteSummary[]>(`/rooms/${roomPublicId}/virtual-suites`)
+  },
+  listVirtualSuites: async (params?: {
+    propertyPublicId?: string | null
+    checkIn?: string
+    checkOut?: string
+    minCapacity?: number
+    includeInactive?: boolean
+  }): Promise<VirtualSuite[]> => {
+    const qs = new URLSearchParams()
+    if (params?.propertyPublicId) qs.set("propertyPublicId", params.propertyPublicId)
+    if (params?.checkIn && params?.checkOut) {
+      qs.set("checkIn", params.checkIn)
+      qs.set("checkOut", params.checkOut)
+    }
+    if (params?.minCapacity && params.minCapacity > 0) {
+      qs.set("minCapacity", String(params.minCapacity))
+    }
+    if (params?.includeInactive) qs.set("includeInactive", "true")
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return apiClient.get<VirtualSuite[]>(`/virtual-suites${suffix}`)
+  },
+  getVirtualSuite: async (
+    publicId: string,
+    params?: { checkIn?: string; checkOut?: string },
+  ): Promise<VirtualSuite> => {
+    const qs = new URLSearchParams()
+    if (params?.checkIn && params?.checkOut) {
+      qs.set("checkIn", params.checkIn)
+      qs.set("checkOut", params.checkOut)
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return apiClient.get<VirtualSuite>(`/virtual-suites/${publicId}${suffix}`)
+  },
+  createVirtualSuite: async (body: VirtualSuiteRequest): Promise<VirtualSuite> => {
+    return apiClient.post<VirtualSuite>("/virtual-suites", body)
+  },
+  updateVirtualSuite: async (
+    publicId: string,
+    body: VirtualSuiteRequest,
+  ): Promise<VirtualSuite> => {
+    return apiClient.put<VirtualSuite>(`/virtual-suites/${publicId}`, body)
+  },
+  deleteVirtualSuite: async (publicId: string): Promise<void> => {
+    await apiClient.delete<void>(`/virtual-suites/${publicId}`)
   },
 }
 

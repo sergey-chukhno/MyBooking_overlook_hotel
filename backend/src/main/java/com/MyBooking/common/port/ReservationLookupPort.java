@@ -23,4 +23,6 @@ public interface ReservationLookupPort {
     boolean hasActiveConfirmedReservationExceedingCapacity(Long roomId, LocalDate asOfDate, int maxCapacity);
 
     boolean hasConflictingReservations(Long roomId, LocalDate checkIn, LocalDate checkOut);
+
+    java.util.Set<Long> findConflictingRoomIds(java.util.Collection<Long> roomIds, LocalDate checkIn, LocalDate checkOut);
 }

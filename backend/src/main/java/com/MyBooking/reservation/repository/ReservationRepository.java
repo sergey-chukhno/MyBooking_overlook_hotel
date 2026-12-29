@@ -271,6 +271,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     default long countConflictingReservations(Long roomId, LocalDate checkIn, LocalDate checkOut) {
         return countConflictingReservations(roomId, checkIn, checkOut, null);
     }
+
+    @Query("SELECT DISTINCT r.room.id FROM Reservation r WHERE r.room.id IN :roomIds " +
+           "AND r.status = 'CONFIRMED' " +
+           "AND (r.checkIn < :checkOut AND r.checkOut > :checkIn)")
+    java.util.Set<Long> findConflictingRoomIds(@Param("roomIds") java.util.Collection<Long> roomIds,
+                                               @Param("checkIn") LocalDate checkIn,
+                                               @Param("checkOut") LocalDate checkOut);
     
     /**
      * Find all reservations that overlap with the given date range.

@@ -212,6 +212,42 @@ FROM auth.app_user u
 WHERE u.email = 'housekeeping@example.com'
   AND NOT EXISTS (SELECT 1 FROM work.shift WHERE employee_user_id = u.id AND start_at::date = CURRENT_DATE);
 
+-- P4-W4-T03 (V19): Seed ABS attribute assignments, connecting rooms & virtual suite (idempotent)
+INSERT INTO room.room_attribute_assignment (room_id, attribute_id)
+SELECT r.id, a.id
+FROM room.room r
+JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+JOIN room.room_attribute a ON (
+  (r.number = '101' AND a.code IN ('ALPINE_VIEW', 'BALCONY', 'KING_BED', 'CONNECTING_DOOR')) OR
+  (r.number = '204' AND a.code IN ('ALPINE_VIEW', 'FIREPLACE', 'SOFA_BED', 'CONNECTING_DOOR')) OR
+  (r.number = '301' AND a.code IN ('RAIN_SHOWER', 'ESPRESSO_BAR'))
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO room.room_connection (property_id, room_a_id, room_b_id, connection_type)
+SELECT p.id, LEAST(r1.id, r2.id), GREATEST(r1.id, r2.id), 'INTERIOR_DOOR'
+FROM room.property p
+JOIN room.room r1 ON r1.property_id = p.id AND r1.number = '101'
+JOIN room.room r2 ON r2.property_id = p.id AND r2.number = '204'
+WHERE p.code = 'OVLK-01'
+ON CONFLICT (room_a_id, room_b_id) DO NOTHING;
+
+INSERT INTO room.virtual_suite (public_id, property_id, code, name, description, price, currency, capacity, active)
+SELECT gen_random_uuid(), p.id, 'GRAND_ALPINE_CONN', 'Grand Connecting Alpine Residence',
+       'Combined Suite 101 and Family Suite 204 via interior connecting door.',
+       640.00, 'USD', 6, TRUE
+FROM room.property p
+WHERE p.code = 'OVLK-01'
+ON CONFLICT (property_id, code) DO NOTHING;
+
+INSERT INTO room.virtual_suite_component (virtual_suite_id, room_id)
+SELECT vs.id, r.id
+FROM room.virtual_suite vs
+JOIN room.property p ON p.id = vs.property_id AND p.code = 'OVLK-01'
+JOIN room.room r ON r.property_id = p.id AND r.number IN ('101', '204')
+WHERE vs.code = 'GRAND_ALPINE_CONN'
+ON CONFLICT DO NOTHING;
+
 COMMIT;
 `;
     runPsql(seedSql);

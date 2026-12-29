@@ -226,3 +226,108 @@ describe("P4-W4-T02 7-State Operational Room Machine Contracts", () => {
     expect(publicRoomDetail).not.toContain("allowedNextStatuses")
   })
 })
+
+describe("P4-W4-T03 ABS Attributes, Connecting Rooms & Virtual Suites Contracts", () => {
+  it("validates RoomItemSchema with attributes array, null, or omitted", () => {
+    const withAttributes = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000010",
+      number: "101",
+      roomType: "DELUXE",
+      attributes: [
+        {
+          publicId: "019d3a1f-0000-7000-8000-0000000000aa",
+          code: "ALPINE_VIEW",
+          name: "Alpine View",
+          category: "VIEW",
+          supplementPrice: 35,
+          currency: "EUR",
+          iconKey: "mountain",
+        },
+      ],
+    })
+    expect(withAttributes.success).toBe(true)
+    if (withAttributes.success) {
+      expect(withAttributes.data.attributes).toHaveLength(1)
+      expect(withAttributes.data.attributes?.[0]?.code).toBe("ALPINE_VIEW")
+    }
+
+    const withNull = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000011",
+      attributes: null,
+    })
+    expect(withNull.success).toBe(true)
+
+    const omitted = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000012",
+    })
+    expect(omitted.success).toBe(true)
+  })
+
+  it("enforces SUPER_ADMIN-only mutations on global room attributes and wires URL-synced admin tabs", () => {
+    const allowlist = readFrontendFile("lib/bff/proxy-allowlist.ts")
+    expect(allowlist).toContain('"/api/room-attributes"')
+    expect(allowlist).toContain('"/api/virtual-suites"')
+
+    const attrPanel = readFrontendFile("components/admin/room-attributes-panel.tsx")
+    expect(attrPanel).toContain('normalizeRoleForDisplay(user?.role) === "SUPER_ADMIN"')
+    expect(attrPanel).toContain("if (saving || !isSuperAdmin) return")
+    expect(attrPanel).toContain("if (!deleteTarget || saving || !isSuperAdmin) return")
+
+    const roomMgmt = readFrontendFile("components/admin/room-management.tsx")
+    expect(roomMgmt).toContain("useSearchParams")
+    expect(roomMgmt).toContain("<RoomAttributesPanel")
+    expect(roomMgmt).toContain("<RoomConnectionsPanel")
+    expect(roomMgmt).toContain("<VirtualSuitesPanel")
+    expect(roomMgmt).toContain("roomMerchandisingApi.replaceRoomAttributes")
+    expect(roomMgmt).toContain("roomMerchandisingApi.listAttributes")
+  })
+
+  it("wires ABS filtering, connecting rooms, and virtual suites on public guest routes with zero operational status leakage", () => {
+    const roomSearch = readFrontendFile("components/room-search.tsx")
+    expect(roomSearch).toContain("roomMerchandisingApi")
+    expect(roomSearch).toContain("listAttributes")
+    expect(roomSearch).toContain("listVirtualSuites")
+    expect(roomSearch).toContain('qs.set("attributes"')
+    expect(roomSearch).toContain('aria-label="Open suite filters"')
+    expect(roomSearch).toContain("Filter Suites")
+    expect(roomSearch).toContain("Deluxe")
+    expect(roomSearch).not.toContain("operationalStatus")
+    expect(roomSearch).not.toContain("allowedNextStatuses")
+
+    const roomDetail = readFrontendFile("app/rooms/[id]/page.tsx")
+    expect(roomDetail).toContain("getRoomConnections")
+    expect(roomDetail).toContain("getRoomVirtualSuites")
+    expect(roomDetail).toContain("Connecting rooms")
+    expect(roomDetail).not.toContain("Sparkles")
+    expect(roomDetail).not.toContain("operationalStatus")
+    expect(roomDetail).not.toContain("allowedNextStatuses")
+  })
+
+  it("enforces merchandising RBAC, DTO pattern guards, batched connections, and race-free search filters", () => {
+    const roomMgmt = readFrontendFile("components/admin/room-management.tsx")
+    expect(roomMgmt).toContain("canManageMerchandising")
+    expect(roomMgmt).toContain("canEdit={canManageMerchandising}")
+    expect(roomMgmt).toContain("roomsLoading={loading}")
+    expect(roomMgmt).not.toContain("canEdit={canMutateRooms}")
+
+    const attrPanel = readFrontendFile("components/admin/room-attributes-panel.tsx")
+    expect(attrPanel).toContain("CODE_RE")
+    expect(attrPanel).toContain("CURRENCY_RE")
+
+    const virtualPanel = readFrontendFile("components/admin/virtual-suites-panel.tsx")
+    expect(virtualPanel).toContain("CODE_RE")
+    expect(virtualPanel).toContain("CURRENCY_RE")
+    expect(virtualPanel).toContain("MAX_VIRTUAL_SUITE_ROOMS")
+    expect(virtualPanel).toContain("/rooms/employee/search?size=200&propertyPublicId=")
+
+    const connPanel = readFrontendFile("components/admin/room-connections-panel.tsx")
+    expect(connPanel).toContain("fetchConnectionsBatched")
+    expect(connPanel).toContain("effectiveSourceId")
+    expect(connPanel).toContain("effectiveTargetId")
+
+    const roomSearch = readFrontendFile("components/room-search.tsx")
+    expect(roomSearch).toContain("requestSeqRef")
+    expect(roomSearch).toContain("filteredSuites.filter((suite) => suite.price <= parsedMax)")
+    expect(roomSearch).toContain("formatSuiteComponents")
+  })
+})

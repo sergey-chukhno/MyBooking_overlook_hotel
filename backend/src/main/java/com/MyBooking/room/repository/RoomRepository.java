@@ -37,10 +37,61 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     Optional<Room> findByIdForUpdate(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Room r WHERE r.id IN :ids ORDER BY r.id ASC")
+    List<Room> findAllByIdsForUpdateOrdered(@Param("ids") java.util.Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Room r WHERE r.propertyId = :propertyId AND r.operationalStatus = :operationalStatus ORDER BY r.id ASC")
     List<Room> findByPropertyIdAndOperationalStatusForUpdate(
             @Param("propertyId") Long propertyId,
             @Param("operationalStatus") OperationalRoomStatus operationalStatus
+    );
+
+    @Query("SELECT r FROM Room r WHERE r.id IN :roomIds AND " +
+           "(:propertyId IS NULL OR r.propertyId = :propertyId) AND " +
+           "(:buildingLower IS NULL OR LOWER(r.building) = :buildingLower) AND " +
+           "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
+           "(:floor IS NULL OR r.floor = :floor) AND " +
+           "(:roomType IS NULL OR r.roomType = :roomType) AND " +
+           "(:minCapacity IS NULL OR r.capacity >= :minCapacity) AND " +
+           "(:maxPrice IS NULL OR r.price <= :maxPrice) AND " +
+           "(:status IS NULL OR r.status = :status)")
+    Page<Room> findByHierarchyCriteriaInRoomIds(
+            @Param("roomIds") java.util.Collection<Long> roomIds,
+            @Param("propertyId") Long propertyId,
+            @Param("buildingLower") String buildingLower,
+            @Param("wingLower") String wingLower,
+            @Param("floor") Integer floor,
+            @Param("roomType") RoomType roomType,
+            @Param("minCapacity") Integer minCapacity,
+            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("status") RoomStatus status,
+            Pageable pageable
+    );
+
+    @Query("SELECT r FROM Room r WHERE r.id IN :roomIds AND r.status != 'OUT_OF_SERVICE' AND " +
+           "(:propertyId IS NULL OR r.propertyId = :propertyId) AND " +
+           "(:buildingLower IS NULL OR LOWER(r.building) = :buildingLower) AND " +
+           "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
+           "(:floor IS NULL OR r.floor = :floor) AND " +
+           "(:roomType IS NULL OR r.roomType = :roomType) AND " +
+           "(:minCapacity IS NULL OR r.capacity >= :minCapacity) AND " +
+           "(:maxPrice IS NULL OR r.price <= :maxPrice) AND " +
+           "r.id NOT IN (SELECT res.room.id FROM Reservation res WHERE " +
+           "res.status = 'CONFIRMED' AND " +
+           "(res.checkIn < :checkOut AND res.checkOut > :checkIn))")
+    Page<Room> findAvailableRoomsForDateRangeWithHierarchyInRoomIds(
+            @Param("roomIds") java.util.Collection<Long> roomIds,
+            @Param("checkIn") LocalDate checkIn,
+            @Param("checkOut") LocalDate checkOut,
+            @Param("propertyId") Long propertyId,
+            @Param("buildingLower") String buildingLower,
+            @Param("wingLower") String wingLower,
+            @Param("floor") Integer floor,
+            @Param("roomType") RoomType roomType,
+            @Param("minCapacity") Integer minCapacity,
+            @Param("maxPrice") BigDecimal maxPrice,
+            Pageable pageable
     );
 
     /**

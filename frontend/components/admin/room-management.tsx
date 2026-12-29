@@ -1,10 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   AlertCircle,
   BedDouble,
   Building2,
+  Check,
   Edit,
   Eye,
   History,
@@ -15,12 +17,16 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Tag,
   Trash2,
   Users,
   X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
+import { RoomAttributesPanel } from "@/components/admin/room-attributes-panel"
+import { RoomConnectionsPanel } from "@/components/admin/room-connections-panel"
+import { VirtualSuitesPanel } from "@/components/admin/virtual-suites-panel"
 import { StatusBadge, getStatusBadgeMeta } from "@/components/ds"
 import { RoomStatusHistoryModal } from "@/components/room/room-status-history-modal"
 import { Button } from "@/components/ui/button"
@@ -37,15 +43,33 @@ import {
   API_ENDPOINTS,
   apiClient,
   resolveOperationalStatus,
+  roomMerchandisingApi,
   roomOperationalApi,
   type CreateRoomRequest,
   type OperationalRoomStatus,
   type PaginatedResponse,
   type Room,
+  type RoomAttribute,
   type UpdateRoomRequest,
 } from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
+import { ATTRIBUTE_CATEGORY_LABELS, RoomAttributeIcon } from "@/lib/room-attribute-icons"
 import { canManageRooms, isGlobalScopeRole, normalizeRoleForDisplay } from "@/lib/rbac"
+import { cn } from "@/lib/utils"
+
+type RoomAdminTab = "rooms" | "attributes" | "connections" | "virtual-suites"
+
+const ROOM_ADMIN_TABS: { id: RoomAdminTab; label: string }[] = [
+  { id: "rooms", label: "Rooms" },
+  { id: "attributes", label: "Attributes" },
+  { id: "connections", label: "Connections" },
+  { id: "virtual-suites", label: "Virtual suites" },
+]
+
+function parseTab(raw: string | null): RoomAdminTab {
+  if (raw === "attributes" || raw === "connections" || raw === "virtual-suites") return raw
+  return "rooms"
+}
 
 interface RoomFormState {
   propertyPublicId: string
@@ -197,9 +221,16 @@ function parseOptionalFloat(value: string): number | null {
 }
 
 export function RoomManagement() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const activeTab = parseTab(searchParams.get("tab"))
+
   const { user, properties, activePropertyPublicId } = useAuth()
   const canonicalRole = normalizeRoleForDisplay(user?.role)
   const canMutateRooms = canManageRooms(user?.role)
+  const canManageMerchandising =
+    canonicalRole === "SUPER_ADMIN" || canonicalRole === "PROPERTY_MANAGER"
   const isGlobalRole = isGlobalScopeRole(user?.role)
   const canChangeOperationalStatus =
     canonicalRole === "SUPER_ADMIN" || canonicalRole === "PROPERTY_MANAGER"
@@ -212,7 +243,7 @@ export function RoomManagement() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [selectedProperty, setSelectedProperty] = useState<string>("active")
+  const [showAllProperties, setShowAllProperties] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedType, setSelectedType] = useState<string>("all")
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
@@ -232,20 +263,90 @@ export function RoomManagement() {
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  // ABS Feature assignment modal state
+  const [featuresRoom, setFeaturesRoom] = useState<Room | null>(null)
+  const [attributeCatalog, setAttributeCatalog] = useState<RoomAttribute[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [selectedAttrCodes, setSelectedAttrCodes] = useState<string[]>([])
+  const [savingFeatures, setSavingFeatures] = useState(false)
+
   const [createForm, setCreateForm] = useState<RoomFormState>(EMPTY_FORM)
   const [editForm, setEditForm] = useState<RoomFormState>(EMPTY_FORM)
 
+  const setActiveTab = useCallback(
+    (tab: RoomAdminTab) => {
+      const qs = new URLSearchParams(searchParams.toString())
+      if (tab === "rooms") {
+        qs.delete("tab")
+      } else {
+        qs.set("tab", tab)
+      }
+      const query = qs.toString()
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    },
+    [pathname, router, searchParams],
+  )
+
+  const openFeaturesModal = async (room: Room) => {
+    setFeaturesRoom(room)
+    setSelectedAttrCodes((room.attributes ?? []).map((a) => a.code))
+    setCatalogLoading(true)
+    try {
+      const list = await roomMerchandisingApi.listAttributes(false)
+      const activeList = Array.isArray(list) ? list : []
+      setAttributeCatalog(activeList)
+      const activeCodes = new Set(activeList.map((a) => a.code))
+      setSelectedAttrCodes((prev) => prev.filter((code) => activeCodes.has(code)))
+    } catch (err) {
+      toast.error("Unable to load suite attributes", {
+        description: extractApiError(err, "Please try again."),
+      })
+      setAttributeCatalog([])
+    } finally {
+      setCatalogLoading(false)
+    }
+  }
+
+  const toggleAttributeCode = (code: string) => {
+    setSelectedAttrCodes((prev) =>
+      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
+    )
+  }
+
+  const handleSaveFeatures = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!featuresRoom || savingFeatures) return
+    setSavingFeatures(true)
+    try {
+      const updated = await roomMerchandisingApi.replaceRoomAttributes(
+        featuresRoom.publicId,
+        selectedAttrCodes,
+      )
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.publicId === featuresRoom.publicId ? { ...r, attributes: updated } : r,
+        ),
+      )
+      toast.success(`Updated features for Room ${featuresRoom.number}`)
+      setFeaturesRoom(null)
+    } catch (err) {
+      toast.error(`Failed to update features for Room ${featuresRoom.number}`, {
+        description: extractApiError(err, "Please try again."),
+      })
+    } finally {
+      setSavingFeatures(false)
+    }
+  }
+
   const resolvedPropertyQuery = useMemo(() => {
     if (!isGlobalRole) return null
-    if (selectedProperty === "all") return null
-    if (selectedProperty === "active") return activePropertyPublicId
-    return selectedProperty
-  }, [activePropertyPublicId, isGlobalRole, selectedProperty])
+    return showAllProperties ? null : activePropertyPublicId
+  }, [activePropertyPublicId, isGlobalRole, showAllProperties])
 
   const rolloverPropertyId = isGlobalRole
-    ? selectedProperty === "all"
+    ? showAllProperties
       ? null
-      : resolvedPropertyQuery
+      : activePropertyPublicId
     : activePropertyPublicId
   const rolloverProperty = properties.find((p) => p.publicId === rolloverPropertyId) ?? null
   const canRunRolloverNow = isGlobalRole
@@ -573,43 +674,116 @@ export function RoomManagement() {
             Manage suites by property, building, wing, floor, capacity, and nightly rate
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canChangeOperationalStatus && (
-            <Button
-              variant="outline"
-              disabled={runningRollover || !canRunRolloverNow}
-              onClick={() => void handleRunNightAuditRollover()}
-              className="rounded-xl"
-              title={
-                !canRunRolloverNow
-                  ? "Select a specific property to run OC→OD rollover"
-                  : `Roll all in-house OC suites in ${rolloverProperty?.code ?? "your property"} to OD for stayover housekeeping`
-              }
-            >
-              <Moon className="h-4 w-4 mr-2 text-[#E08E45]" />
-              {runningRollover
-                ? "Rolling over..."
-                : rolloverProperty?.code
-                  ? `Run OC→OD (${rolloverProperty.code})`
-                  : "Run OC→OD Rollover"}
-            </Button>
-          )}
-          {canMutateRooms && (
-            <Button
-              onClick={openCreateModal}
-              className="ds-3d-copper-btn rounded-xl border-0 font-semibold"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Room
-            </Button>
-          )}
-        </div>
+        {activeTab === "rooms" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canChangeOperationalStatus && (
+              <Button
+                variant="outline"
+                disabled={runningRollover || !canRunRolloverNow}
+                onClick={() => void handleRunNightAuditRollover()}
+                className="rounded-xl"
+                title={
+                  !canRunRolloverNow
+                    ? "Select a specific property to run OC→OD rollover"
+                    : `Roll all in-house OC suites in ${rolloverProperty?.code ?? "your property"} to OD for stayover housekeeping`
+                }
+              >
+                <Moon className="h-4 w-4 mr-2 text-[#E08E45]" />
+                {runningRollover
+                  ? "Rolling over..."
+                  : rolloverProperty?.code
+                    ? `Run OC→OD (${rolloverProperty.code})`
+                    : "Run OC→OD Rollover"}
+              </Button>
+            )}
+            {canMutateRooms && (
+              <Button
+                onClick={openCreateModal}
+                className="ds-3d-copper-btn rounded-xl border-0 font-semibold"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add Room
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* URL-synced Section Tabs + Global "All hotels" Toggle Pill */}
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
+        <div
+          role="tablist"
+          aria-label="Room management sections"
+          className="flex items-center gap-1 overflow-x-auto overflow-y-hidden"
+        >
+          {ROOM_ADMIN_TABS.map((tab) => {
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap",
+                  isActive
+                    ? "border-[var(--accent-copper)] text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {isGlobalRole && properties.length > 1 && activeTab !== "attributes" && (
+          <div className="pb-2">
+            <button
+              type="button"
+              aria-pressed={showAllProperties}
+              onClick={() => setShowAllProperties((prev) => !prev)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
+                showAllProperties
+                  ? "border-[var(--accent-copper)]/60 bg-[var(--accent-copper)]/15 text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              )}
+              title="Toggle between the active top-bar hotel and all hotels"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              All hotels
+            </button>
+          </div>
+        )}
+      </div>
+
+      {activeTab === "attributes" && <RoomAttributesPanel />}
+
+      {activeTab === "connections" && (
+        <RoomConnectionsPanel
+          rooms={rooms}
+          roomsLoading={loading}
+          canEdit={canManageMerchandising}
+        />
+      )}
+
+      {activeTab === "virtual-suites" && (
+        <VirtualSuitesPanel
+          rooms={rooms}
+          propertyPublicId={isGlobalRole ? resolvedPropertyQuery : activePropertyPublicId}
+          canEdit={canManageMerchandising}
+          isGlobalRole={isGlobalRole}
+        />
+      )}
+
+      {activeTab === "rooms" && (
+      <>
       {/* Filter Bar */}
       <div className="ds-3d-card rounded-[20px] p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className={isGlobalRole && properties.length > 1 ? "relative md:col-span-3" : "relative md:col-span-5"}>
+          <div className="relative md:col-span-5">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search number, building, wing, bed..."
@@ -619,26 +793,7 @@ export function RoomManagement() {
             />
           </div>
 
-          {isGlobalRole && properties.length > 1 && (
-            <div className="md:col-span-3 min-w-0">
-              <Select value={selectedProperty} onValueChange={setSelectedProperty}>
-                <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
-                  <SelectValue placeholder="Property" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active Property</SelectItem>
-                  <SelectItem value="all">All Properties</SelectItem>
-                  {properties.map((p) => (
-                    <SelectItem key={p.publicId} value={p.publicId}>
-                      {p.code} · {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className={isGlobalRole && properties.length > 1 ? "md:col-span-2 min-w-0" : "md:col-span-3 min-w-0"}>
+          <div className="md:col-span-3 min-w-0">
             <Select value={effectiveBuilding} onValueChange={setSelectedBuilding}>
               <SelectTrigger className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
                 <SelectValue placeholder="Building" />
@@ -805,6 +960,23 @@ export function RoomManagement() {
                       )}
                     </div>
 
+                    {room.attributes && room.attributes.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        {room.attributes.slice(0, 4).map((attr) => (
+                          <span
+                            key={attr.code}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5"
+                          >
+                            <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3 text-[var(--accent-copper)]" />
+                            {attr.name}
+                          </span>
+                        ))}
+                        {room.attributes.length > 4 && (
+                          <span>+{room.attributes.length - 4} more</span>
+                        )}
+                      </div>
+                    )}
+
                     {room.description && (
                       <p className="text-xs text-muted-foreground line-clamp-2">{room.description}</p>
                     )}
@@ -856,11 +1028,23 @@ export function RoomManagement() {
                         <History className="h-3.5 w-3.5" />
                       </Button>
                     )}
+                    {canManageMerchandising && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-lg"
+                        title="Assign suite features"
+                        onClick={() => void openFeaturesModal(room)}
+                      >
+                        <Tag className="h-3.5 w-3.5 mr-1" />
+                        Features
+                      </Button>
+                    )}
                     {canMutateRooms && (
                       <Button
                         variant="outline"
                         size="sm"
-                        className="rounded-xl"
+                        className="rounded-lg"
                         title="Edit room details and pricing"
                         onClick={() => openEditModal(room)}
                       >
@@ -912,11 +1096,13 @@ export function RoomManagement() {
               : "No rooms have been added for this property yet."}
           </p>
           {hasFilters && (
-            <Button variant="outline" size="sm" onClick={clearFilters} className="rounded-xl">
-              Reset Filters
+            <Button variant="outline" size="sm" onClick={clearFilters} className="rounded-lg">
+              Reset filters
             </Button>
           )}
         </div>
+      )}
+      </>
       )}
 
       {/* Create Room Modal */}
@@ -1440,11 +1626,39 @@ export function RoomManagement() {
                 </p>
               )}
 
+              {selectedRoom.attributes && selectedRoom.attributes.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Suite features</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-foreground">
+                    {selectedRoom.attributes.map((attr) => (
+                      <span key={attr.code} className="inline-flex items-center gap-1.5">
+                        <RoomAttributeIcon iconKey={attr.iconKey} className="h-3.5 w-3.5 text-muted-foreground" />
+                        {attr.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-2">
+                {canManageMerchandising && (
+                  <Button
+                    variant="outline"
+                    className="flex-1 rounded-lg"
+                    onClick={() => {
+                      const room = selectedRoom
+                      setShowViewModal(false)
+                      void openFeaturesModal(room)
+                    }}
+                  >
+                    <Tag className="h-3.5 w-3.5 mr-1.5" />
+                    Features
+                  </Button>
+                )}
                 {canViewStatusHistory && (
                   <Button
                     variant="outline"
-                    className="flex-1 rounded-xl"
+                    className="flex-1 rounded-lg"
                     onClick={() => {
                       const room = selectedRoom
                       setShowViewModal(false)
@@ -1452,12 +1666,12 @@ export function RoomManagement() {
                     }}
                   >
                     <History className="h-3.5 w-3.5 mr-1.5" />
-                    Status History
+                    Status history
                   </Button>
                 )}
                 <Button
                   variant="outline"
-                  className="flex-1 rounded-xl"
+                  className="flex-1 rounded-lg"
                   onClick={() => setShowViewModal(false)}
                 >
                   Close
@@ -1589,6 +1803,112 @@ export function RoomManagement() {
       )}
 
       <RoomStatusHistoryModal room={historyRoom} onClose={() => setHistoryRoom(null)} />
+
+      {/* ABS Room Features Assignment Modal */}
+      {featuresRoom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Assign features for Room ${featuresRoom.number}`}
+        >
+          <form
+            onSubmit={handleSaveFeatures}
+            className="ds-3d-card w-full max-w-lg max-h-[85vh] flex flex-col rounded-[22px] overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-foreground">
+                  Suite features for Room {featuresRoom.number}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Select attributes guests can filter by on the booking portal.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-lg"
+                onClick={() => setFeaturesRoom(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2">
+              {catalogLoading ? (
+                <div className="space-y-2">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-11 rounded-lg bg-muted/60 animate-pulse" />
+                  ))}
+                </div>
+              ) : attributeCatalog.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No active attributes exist yet. Ask a Super Admin to add features under the Attributes tab.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {attributeCatalog.map((attr) => {
+                    const checked = selectedAttrCodes.includes(attr.code)
+                    return (
+                      <button
+                        key={attr.code}
+                        type="button"
+                        onClick={() => toggleAttributeCode(attr.code)}
+                        aria-pressed={checked}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
+                          checked
+                            ? "border-[var(--accent-copper)] bg-[var(--accent-copper)]/10 text-foreground"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/40",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <RoomAttributeIcon iconKey={attr.iconKey} className="h-4 w-4 shrink-0" />
+                          <span className="min-w-0">
+                            <span className="block font-medium text-foreground truncate">
+                              {attr.name}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {ATTRIBUTE_CATEGORY_LABELS[attr.category] ?? attr.category}
+                            </span>
+                          </span>
+                        </span>
+                        {checked && <Check className="h-4 w-4 shrink-0 text-[var(--accent-copper)]" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {selectedAttrCodes.length} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-lg"
+                  disabled={savingFeatures}
+                  onClick={() => setFeaturesRoom(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={savingFeatures || catalogLoading}
+                  className="ds-3d-copper-btn rounded-lg border-0 font-semibold"
+                >
+                  {savingFeatures ? "Saving..." : "Save features"}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Confirmation Modal (Restore from Hold → VD) */}
       {confirmRestoreRoom && (

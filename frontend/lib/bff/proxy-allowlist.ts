@@ -8,8 +8,8 @@ export interface ProxyRouteRule {
 }
 
 /**
- * Explicit 21-prefix route and per-prefix HTTP-method allowlist covering all 18
- * backend Spring Boot controllers (IDP-T11 / OWASP API7:2023 / T-11).
+ * Explicit 24-prefix route and per-prefix HTTP-method allowlist covering all 20
+ * backend Spring Boot controllers (IDP-T11 / OWASP API7:2023 / T-11 / P4-W4-T03).
  *
  * Sorted longest-prefix-first at lookup time so more specific prefixes such as
  * `/api/employee/reservations` (GET-only) are never shadowed by `/api/employee`.
@@ -21,9 +21,11 @@ export const BFF_PROXY_ALLOWLIST: readonly ProxyRouteRule[] = Object.freeze([
   { prefix: "/api/auth/notification-preferences", methods: ["GET", "PUT"] },
   { prefix: "/api/auth/users", methods: ["GET", "POST", "PUT", "DELETE"] },
 
-  // 18 domain controller prefixes
+  // 20 domain controller prefixes
   { prefix: "/api/properties", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/rooms", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { prefix: "/api/room-attributes", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { prefix: "/api/virtual-suites", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/installations", methods: ["GET"] },
   { prefix: "/api/client/reservations", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/employee/reservations", methods: ["GET"] },
@@ -106,7 +108,7 @@ function findMatchingRule(upstreamPath: string): ProxyRouteRule | undefined {
 
 /**
  * Validates and resolves a browser `/api/bff/<path>` request against the fixed
- * trusted `backendInternalBaseUrl` and the 21-prefix + HTTP-method allowlist.
+ * trusted `backendInternalBaseUrl` and the 24-prefix + HTTP-method allowlist.
  */
 export function resolveAllowedUpstreamUrl(params: {
   rawUrl: string;
