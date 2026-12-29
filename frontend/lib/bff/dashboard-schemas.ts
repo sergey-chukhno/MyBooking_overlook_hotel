@@ -63,6 +63,8 @@ export const RoomItemSchema = z.looseObject({
   price: nullableNumber,
   currency: z.string().nullish(),
   status: z.string().nullish(),
+  operationalStatus: z.string().nullish(),
+  allowedNextStatuses: z.array(z.string()).nullish(),
   description: z.string().nullish(),
   equipment: z.string().nullish(),
   building: z.string().nullish(),

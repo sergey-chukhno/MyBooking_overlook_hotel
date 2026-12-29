@@ -386,7 +386,48 @@ export interface User {
   updatedAt: string
 }
 
-// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy)
+// 7-state hospitality operational room status machine (P4-W4-T02)
+export type OperationalRoomStatus = "VD" | "VC" | "INS" | "OC" | "OD" | "OOO" | "OOS"
+
+const OPERATIONAL_STATUS_SET = new Set<string>(["VD", "VC", "INS", "OC", "OD", "OOO", "OOS"])
+
+export function resolveOperationalStatus(room: {
+  operationalStatus?: string | null
+  status?: string | null
+}): OperationalRoomStatus {
+  const op = (room.operationalStatus ?? "").trim().toUpperCase()
+  if (OPERATIONAL_STATUS_SET.has(op)) {
+    return op as OperationalRoomStatus
+  }
+  const coarse = (room.status ?? "").trim().toUpperCase()
+  if (coarse === "OCCUPIED") return "OC"
+  if (coarse === "OUT_OF_SERVICE") return "OOO"
+  return "INS"
+}
+
+export interface RoomStatusHistoryItem {
+  roomPublicId: string
+  propertyPublicId?: string | null
+  previousStatus: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+  newStatus: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+  previousOperationalStatus?: OperationalRoomStatus | null
+  newOperationalStatus?: OperationalRoomStatus | null
+  reason?: string | null
+  notes?: string | null
+  automatic: boolean
+  updatedByPublicId?: string | null
+  updatedByName?: string | null
+  updatedByEmail?: string | null
+  updatedAt: string
+}
+
+export interface NightAuditRolloverResponse {
+  propertyPublicId?: string | null
+  transitionedCount: number
+  reason: string
+}
+
+// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy, P4-W4-T02 7-state ops)
 export interface Room {
   publicId: string
   id?: string
@@ -399,6 +440,8 @@ export interface Room {
   price: number
   currency: string
   status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+  operationalStatus?: OperationalRoomStatus | null
+  allowedNextStatuses?: OperationalRoomStatus[] | null
   description?: string
   equipment?: string
   building?: string | null
@@ -1969,6 +2012,45 @@ export interface PropertySummary {
 export const propertyApi = {
   getProperties: async (): Promise<PropertySummary[]> => {
     return apiClient.get<PropertySummary[]>("/properties")
+  },
+}
+
+// ==================== 7-STATE OPERATIONAL ROOM API (P4-W4-T02) ====================
+
+export const roomOperationalApi = {
+  transitionStatus: async (
+    roomPublicId: string,
+    body: {
+      newOperationalStatus: OperationalRoomStatus
+      reason?: string
+      notes?: string
+    },
+  ): Promise<Room> => {
+    return apiClient.put<Room>(
+      `/rooms/employee/${roomPublicId}/operational-status`,
+      body,
+    )
+  },
+  getStatusHistory: async (
+    roomPublicId: string,
+    page = 0,
+    size = 25,
+  ): Promise<PaginatedResponse<RoomStatusHistoryItem>> => {
+    return apiClient.get<PaginatedResponse<RoomStatusHistoryItem>>(
+      `/rooms/employee/${roomPublicId}/status-history?page=${page}&size=${size}`,
+    )
+  },
+  runStayoverRollover: async (
+    propertyPublicId?: string | null,
+    reason?: string,
+  ): Promise<NightAuditRolloverResponse> => {
+    const qs = new URLSearchParams()
+    if (propertyPublicId) qs.set("propertyPublicId", propertyPublicId)
+    if (reason && reason.trim()) qs.set("reason", reason.trim())
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return apiClient.post<NightAuditRolloverResponse>(
+      `/rooms/employee/night-audit/stayover-rollover${suffix}`,
+    )
   },
 }
 
