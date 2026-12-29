@@ -172,6 +172,42 @@ FROM auth.app_user u
 WHERE u.email = 'client.test@mybooking.local'
   AND NOT EXISTS (SELECT 1 FROM loyalty.loyalty_account la WHERE la.user_id = u.id);
 
+-- P4-W4-T03 (V19): Seed ABS attribute assignments, connecting rooms & virtual suite (idempotent)
+INSERT INTO room.room_attribute_assignment (room_id, attribute_id)
+SELECT r.id, a.id
+FROM room.room r
+JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+JOIN room.room_attribute a ON (
+  (r.number = '101' AND a.code IN ('ALPINE_VIEW', 'BALCONY', 'KING_BED', 'CONNECTING_DOOR')) OR
+  (r.number = '204' AND a.code IN ('ALPINE_VIEW', 'FIREPLACE', 'SOFA_BED', 'CONNECTING_DOOR')) OR
+  (r.number = '301' AND a.code IN ('RAIN_SHOWER', 'ESPRESSO_BAR'))
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO room.room_connection (property_id, room_a_id, room_b_id, connection_type)
+SELECT p.id, LEAST(r1.id, r2.id), GREATEST(r1.id, r2.id), 'INTERIOR_DOOR'
+FROM room.property p
+JOIN room.room r1 ON r1.property_id = p.id AND r1.number = '101'
+JOIN room.room r2 ON r2.property_id = p.id AND r2.number = '204'
+WHERE p.code = 'OVLK-01'
+ON CONFLICT (room_a_id, room_b_id) DO NOTHING;
+
+INSERT INTO room.virtual_suite (public_id, property_id, code, name, description, price, currency, capacity, active)
+SELECT gen_random_uuid(), p.id, 'GRAND_ALPINE_CONN', 'Grand Connecting Alpine Residence',
+       'Combined Suite 101 and Family Suite 204 via interior connecting door.',
+       640.00, 'USD', 6, TRUE
+FROM room.property p
+WHERE p.code = 'OVLK-01'
+ON CONFLICT (property_id, code) DO NOTHING;
+
+INSERT INTO room.virtual_suite_component (virtual_suite_id, room_id)
+SELECT vs.id, r.id
+FROM room.virtual_suite vs
+JOIN room.property p ON p.id = vs.property_id AND p.code = 'OVLK-01'
+JOIN room.room r ON r.property_id = p.id AND r.number IN ('101', '204')
+WHERE vs.code = 'GRAND_ALPINE_CONN'
+ON CONFLICT DO NOTHING;
+
 COMMIT;
 `;
     runPsql(seedSql);
@@ -191,12 +227,27 @@ COMMIT;
 
     await page.goto("/rooms", { waitUntil: "networkidle" });
     await expect(page.getByText(/Suite 101/i).first()).toBeVisible();
+    await expect(page.getByText(/Grand Connecting Alpine Residence/i)).toBeVisible();
+    const fireplaceChip = page.getByRole("button", { name: /Wood-Burning Fireplace/i });
+    await expect(fireplaceChip).toBeVisible();
+    await fireplaceChip.click();
+    await expect(page.getByText(/Suite 204/i).first()).toBeVisible();
+    await expect(page.locator("article").filter({ hasText: /Suite 101/i })).toHaveCount(0);
+    await fireplaceChip.click();
+    await expect(page.getByText(/Suite 101/i).first()).toBeVisible();
     const brokenImages = await page.evaluate(() =>
       Array.from(document.querySelectorAll("img"))
         .filter((img) => !img.complete || img.naturalWidth === 0)
         .map((img) => img.getAttribute("src")),
     );
     expect(brokenImages, `Broken images on /rooms: ${brokenImages.join(", ")}`).toEqual([]);
+
+    // Desktop suite detail verifies ABS features, connecting rooms & virtual suites (no internal status leaks)
+    await page.goto(`/rooms/${suitePublicId}`, { waitUntil: "networkidle" });
+    await expect(page.getByText(/Alpine Panorama View/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Connecting rooms/i })).toBeVisible();
+    await expect(page.getByText(/Room 204/i)).toBeVisible();
+    await expect(page.getByText(/Grand Connecting Alpine Residence/i)).toBeVisible();
 
     await page.goto("/events", { waitUntil: "networkidle" });
     await expect(page.getByText(/Alpine Spa Session|Thermal Spa Evening/i).first()).toBeVisible();

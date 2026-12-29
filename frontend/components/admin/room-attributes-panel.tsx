@@ -235,7 +235,7 @@ export function RoomAttributesPanel() {
         </div>
       )}
 
-      <div className="rounded-xl border border-border bg-card overflow-x-auto">
+      <div className="ds-3d-card rounded-[20px] overflow-x-auto">
         {loading ? (
           <div className="p-6 space-y-3">
             {[0, 1, 2, 3].map((i) => (
@@ -328,7 +328,7 @@ export function RoomAttributesPanel() {
         >
           <form
             onSubmit={handleSave}
-            className="w-full max-w-md rounded-xl border border-border bg-card p-6 space-y-4 shadow-lg"
+            className="ds-3d-card w-full max-w-md rounded-[20px] p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold text-foreground">
@@ -461,7 +461,7 @@ export function RoomAttributesPanel() {
           aria-modal="true"
           aria-label="Delete attribute"
         >
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 space-y-4 shadow-lg">
+          <div className="ds-3d-card w-full max-w-sm rounded-[20px] p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-foreground">
               Delete {deleteTarget.name}?
             </h2>

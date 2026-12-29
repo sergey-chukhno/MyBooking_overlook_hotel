@@ -24,6 +24,15 @@ export interface BentoKpiCardProps {
   className?: string
 }
 
+const ACCENT_ICON_STYLES: Record<KpiAccent, string> = {
+  default: "border-border bg-muted/60 text-foreground",
+  gold: "border-[#E08E45]/30 bg-[#E08E45]/12 text-[#B8631E] dark:border-[#E08E45]/35 dark:bg-[#E08E45]/12 dark:text-[#F0A45D]",
+  copper: "border-[#E08E45]/30 bg-[#E08E45]/12 text-[#B8631E] dark:border-[#E08E45]/35 dark:bg-[#E08E45]/12 dark:text-[#F0A45D]",
+  emerald: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  amber: "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  rose: "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+}
+
 const DELTA_STYLES: Record<KpiDeltaDirection, string> = {
   up: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300",
   down: "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300",
@@ -101,7 +110,7 @@ export function BentoKpiCard({
   subtitle,
   delta,
   deltaDirection = "neutral",
-  icon: _icon,
+  icon,
   accent = "copper",
   sparkline,
   loading = false,
@@ -120,15 +129,26 @@ export function BentoKpiCard({
   const content = (
     <div
       className={cn(
-        "ds-3d-card relative flex flex-col justify-between rounded-xl p-5",
-        isInteractive && "cursor-pointer",
+        "ds-3d-card relative flex flex-col justify-between rounded-[20px] p-5",
+        isInteractive && "cursor-pointer hover:-translate-y-0.5",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-medium text-muted-foreground">
+        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
           {label}
         </span>
+        {icon && (
+          <span
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
+              ACCENT_ICON_STYLES[accent],
+            )}
+            aria-hidden="true"
+          >
+            {icon}
+          </span>
+        )}
       </div>
 
       {loading ? (

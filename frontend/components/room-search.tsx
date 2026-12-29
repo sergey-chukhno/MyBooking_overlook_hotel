@@ -71,17 +71,16 @@ function formatNightlyRate(price: number, currency?: string): string {
 }
 
 function suiteTitle(room: Room): string {
-  const typeLabel = room.roomType.charAt(0) + room.roomType.slice(1).toLowerCase()
   return room.roomType === "DELUXE" || room.roomType === "FAMILY"
-    ? `Suite ${room.number}, ${typeLabel}`
-    : `Room ${room.number}, ${typeLabel}`
+    ? `Suite ${room.number} · ${room.roomType}`
+    : `Room ${room.number} · ${room.roomType}`
 }
 
 function formatSuiteHierarchy(room: Room): string {
   const parts: string[] = []
   if (room.building) parts.push(room.building)
   if (room.floor !== null && room.floor !== undefined) parts.push(`Floor ${room.floor}`)
-  return parts.join(", ")
+  return parts.join(" · ")
 }
 
 function parseAttributesParam(raw: string | null): string[] {
@@ -339,16 +338,16 @@ export function RoomSearch() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* Desktop Search Bar */}
+      {/* Desktop Recessed 5-Field Floating Search Pill */}
       <form
         onSubmit={handleSubmit}
-        className="hidden md:block rounded-2xl border border-border bg-card p-2.5"
+        className="hidden md:block ds-3d-card rounded-full p-2.5"
       >
         <div className="grid grid-cols-[1fr_1fr_0.7fr_0.85fr_0.75fr_auto] gap-2 items-center">
-          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
             <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-checkin" className="block text-xs font-medium text-muted-foreground">
+              <label htmlFor="search-checkin" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Check-in
               </label>
               <Input
@@ -356,15 +355,15 @@ export function RoomSearch() {
                 type="date"
                 value={filters.checkIn}
                 onChange={(e) => setFilters((prev) => ({ ...prev, checkIn: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
             <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-checkout" className="block text-xs font-medium text-muted-foreground">
+              <label htmlFor="search-checkout" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Check-out
               </label>
               <Input
@@ -373,22 +372,22 @@ export function RoomSearch() {
                 value={filters.checkOut}
                 min={filters.checkIn || undefined}
                 onChange={(e) => setFilters((prev) => ({ ...prev, checkOut: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
             <Users className="h-4 w-4 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-guests" className="block text-xs font-medium text-muted-foreground">
+              <label htmlFor="search-guests" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Guests
               </label>
               <Select
                 value={String(filters.guests)}
                 onValueChange={(val) => setFilters((prev) => ({ ...prev, guests: Number(val) }))}
               >
-                <SelectTrigger id="search-guests" className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums shadow-none focus:ring-0">
+                <SelectTrigger id="search-guests" className="h-5 border-0 bg-transparent p-0 font-mono text-xs shadow-none focus:ring-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -401,9 +400,9 @@ export function RoomSearch() {
             </div>
           </div>
 
-          <div className="rounded-xl bg-muted/40 px-3.5 py-1.5">
-            <label htmlFor="search-type" className="block text-xs font-medium text-muted-foreground">
-              Suite type
+          <div className="rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
+            <label htmlFor="search-type" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              Suite Type
             </label>
             <Select
               value={filters.roomType}
@@ -413,7 +412,7 @@ export function RoomSearch() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All types</SelectItem>
+                <SelectItem value="all">All Types</SelectItem>
                 <SelectItem value="SINGLE">Single</SelectItem>
                 <SelectItem value="DOUBLE">Double</SelectItem>
                 <SelectItem value="DELUXE">Deluxe</SelectItem>
@@ -422,11 +421,11 @@ export function RoomSearch() {
             </Select>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-xl bg-muted/40 px-3.5 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3.5 py-1.5">
             <DollarSign className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0 flex-1">
-              <label htmlFor="search-max-price" className="block text-xs font-medium text-muted-foreground">
-                Max price
+              <label htmlFor="search-max-price" className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Max Price
               </label>
               <Input
                 id="search-max-price"
@@ -435,7 +434,7 @@ export function RoomSearch() {
                 placeholder="Any"
                 value={filters.maxPrice}
                 onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
-                className="h-5 border-0 bg-transparent p-0 text-xs tabular-nums focus-visible:ring-0"
+                className="h-5 border-0 bg-transparent p-0 font-mono text-xs focus-visible:ring-0"
               />
             </div>
           </div>
@@ -443,10 +442,10 @@ export function RoomSearch() {
           <Button
             type="submit"
             disabled={loading}
-            className="h-11 rounded-xl px-5 ds-3d-copper-btn border-0 font-semibold text-sm shrink-0"
+            className="h-11 rounded-full px-5 ds-3d-copper-btn border-0 font-semibold text-sm shrink-0"
           >
             <Search className="h-4 w-4 mr-2" />
-            Search suites
+            Search Suites
           </Button>
         </div>
       </form>
@@ -646,9 +645,9 @@ export function RoomSearch() {
                 onClick={() => handleToggleAttribute(attr.code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
                   active
-                    ? "border-[var(--accent-copper)] bg-[var(--accent-copper)]/10 text-foreground"
+                    ? "border-[var(--accent-copper)]/60 bg-[var(--accent-copper)]/15 text-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -662,12 +661,12 @@ export function RoomSearch() {
 
       {/* Results Header */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span className="tabular-nums">
+        <span className="font-mono tabular-nums">
           {loading
             ? "Loading suites..."
             : appliedDates
-              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} to ${appliedDates.checkOut}`
-              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} — Select dates for live availability`}
+              ? `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} available for ${appliedDates.checkIn} – ${appliedDates.checkOut}`
+              : `${rooms.length} ${rooms.length === 1 ? "suite" : "suites"} · Select dates for live availability`}
         </span>
         {(filters.propertyPublicId !== "all" || filters.building || filters.floor || filters.checkIn || filters.checkOut || filters.roomType !== "all" || filters.maxPrice || filters.guests > 1 || filters.attributes.length > 0) && (
           <button
@@ -735,11 +734,11 @@ export function RoomSearch() {
             return (
             <article
               key={room.publicId}
-              className="rounded-xl border border-border bg-card p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4"
+              className="ds-3d-card rounded-[22px] p-3.5 sm:p-4 flex flex-col sm:flex-row gap-4 transition-transform duration-200 hover:-translate-y-0.5"
             >
               <Link
                 href={detailHref}
-                className="block sm:w-56 shrink-0 overflow-hidden rounded-lg bg-muted aspect-[16/10] sm:aspect-[4/3]"
+                className="block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
               >
                 <img
                   src={getSuiteImage(room.roomType)}
@@ -747,7 +746,7 @@ export function RoomSearch() {
                   loading="lazy"
                   width={600}
                   height={450}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
                 />
               </Link>
 
@@ -761,18 +760,18 @@ export function RoomSearch() {
                       {suiteTitle(room)}
                     </Link>
                     {appliedDates && (
-                      <span className="shrink-0 inline-flex items-center rounded-md bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                        Available
+                      <span className="shrink-0 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                        Available for dates
                       </span>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
-                      {room.capacity} {room.capacity === 1 ? "guest" : "guests"}
+                      {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
                     </span>
                     {room.areaSqm !== null && room.areaSqm !== undefined && (
-                      <span className="inline-flex items-center gap-1 tabular-nums">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                         <Maximize2 className="h-3 w-3" />
                         {room.areaSqm} m²
                       </span>
@@ -785,10 +784,10 @@ export function RoomSearch() {
                     )}
                   </div>
                   {(formatSuiteHierarchy(room) || (properties.length > 1 && room.propertyCode)) && (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       {properties.length > 1 && room.propertyCode && (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-foreground">
-                          <Building2 className="h-3 w-3 text-muted-foreground" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+                          <Building2 className="h-2.5 w-2.5 text-[var(--accent-copper)]" />
                           {room.propertyCode}
                         </span>
                       )}
@@ -801,26 +800,29 @@ export function RoomSearch() {
                     </div>
                   )}
                   {room.attributes && room.attributes.length > 0 && (
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       {room.attributes.slice(0, 4).map((attr) => (
-                        <span key={attr.code} className="inline-flex items-center gap-1">
-                          <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3" />
+                        <span
+                          key={attr.code}
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5"
+                        >
+                          <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3 text-[var(--accent-copper)]" />
                           {attr.name}
                         </span>
                       ))}
                       {room.attributes.length > 4 && (
-                        <span>+{room.attributes.length - 4} more</span>
+                        <span className="text-[11px]">+{room.attributes.length - 4} more</span>
                       )}
-                    </p>
+                    </div>
                   )}
                   {room.description && (
                     <p className="text-xs text-muted-foreground line-clamp-2">
                       {room.description}
                     </p>
                   )}
-                  <p className="text-xl font-bold tabular-nums text-foreground pt-0.5">
+                  <p className="font-mono text-xl font-bold tabular-nums text-foreground pt-0.5">
                     {formatNightlyRate(room.price, room.currency)}
-                    <span className="text-xs font-normal text-muted-foreground">
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
                       {" "}
                       / night
                     </span>
@@ -830,14 +832,13 @@ export function RoomSearch() {
                 <div className="flex items-center gap-2.5">
                   <Button
                     size="sm"
-                    variant="outline"
                     onClick={() => setSelectedRoom(room)}
-                    className="flex-1 rounded-lg font-medium border-[var(--accent-copper)]/40 text-foreground hover:bg-[var(--accent-copper)]/10"
+                    className="flex-1 rounded-xl ds-3d-copper-btn border-0 font-semibold"
                   >
-                    Book suite
+                    Book Suite
                   </Button>
-                  <Button asChild size="sm" variant="ghost" className="flex-1 rounded-lg">
-                    <Link href={detailHref}>View suite</Link>
+                  <Button asChild size="sm" variant="outline" className="flex-1 rounded-xl">
+                    <Link href={detailHref}>View Suite</Link>
                   </Button>
                 </div>
               </div>
@@ -852,17 +853,17 @@ export function RoomSearch() {
         <section className="space-y-4 pt-4 border-t border-border">
           <div className="space-y-1">
             <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
-              Combined virtual suites
+              Combined Virtual Suites
             </h2>
             <p className="text-sm text-muted-foreground">
               Connecting rooms paired into larger residences. Request directly through Front Desk.
             </p>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {virtualSuites.map((suite) => (
               <div
                 key={suite.publicId}
-                className="rounded-xl border border-border bg-card p-5 space-y-3"
+                className="ds-3d-card rounded-[22px] p-5 space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">

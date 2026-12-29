@@ -204,7 +204,7 @@ export function RoomConnectionsPanel({
       {canEdit && rooms.length >= 2 && (
         <form
           onSubmit={handleConnect}
-          className="rounded-xl border border-border bg-card p-5"
+          className="ds-3d-card rounded-[20px] p-5"
         >
           <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_200px_auto] gap-3 items-end">
             <div className="space-y-1.5">
@@ -280,7 +280,7 @@ export function RoomConnectionsPanel({
         </form>
       )}
 
-      <div className="rounded-xl border border-border bg-card overflow-x-auto">
+      <div className="ds-3d-card rounded-[20px] overflow-x-auto">
         {isLoading ? (
           <div className="p-6 space-y-3">
             {[0, 1, 2].map((i) => (

@@ -121,7 +121,7 @@ function formatHierarchy(room: Room): string {
   if (room.building) parts.push(room.building)
   if (room.wing) parts.push(room.wing)
   if (room.floor !== null && room.floor !== undefined) parts.push(`Floor ${room.floor}`)
-  return parts.join(", ")
+  return parts.join(" · ")
 }
 
 function extractApiError(err: unknown, fallback: string): string {
@@ -243,7 +243,7 @@ export function RoomManagement() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [selectedProperty, setSelectedProperty] = useState<string>("active")
+  const [showAllProperties, setShowAllProperties] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedType, setSelectedType] = useState<string>("all")
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
@@ -340,15 +340,13 @@ export function RoomManagement() {
 
   const resolvedPropertyQuery = useMemo(() => {
     if (!isGlobalRole) return null
-    if (selectedProperty === "all") return null
-    if (selectedProperty === "active") return activePropertyPublicId
-    return selectedProperty
-  }, [activePropertyPublicId, isGlobalRole, selectedProperty])
+    return showAllProperties ? null : activePropertyPublicId
+  }, [activePropertyPublicId, isGlobalRole, showAllProperties])
 
   const rolloverPropertyId = isGlobalRole
-    ? selectedProperty === "all"
+    ? showAllProperties
       ? null
-      : resolvedPropertyQuery
+      : activePropertyPublicId
     : activePropertyPublicId
   const rolloverProperty = properties.find((p) => p.publicId === rolloverPropertyId) ?? null
   const canRunRolloverNow = isGlobalRole
@@ -666,11 +664,14 @@ export function RoomManagement() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-copper)]">
+            Multi-Property Inventory
+          </p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
-            Room management
+            Room Management
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage suites, operational status, features, connecting rooms, and virtual suites.
+            Manage suites by property, building, wing, floor, capacity, and nightly rate
           </p>
         </div>
         {activeTab === "rooms" && (
@@ -680,40 +681,40 @@ export function RoomManagement() {
                 variant="outline"
                 disabled={runningRollover || !canRunRolloverNow}
                 onClick={() => void handleRunNightAuditRollover()}
-                className="rounded-lg"
+                className="rounded-xl"
                 title={
                   !canRunRolloverNow
                     ? "Select a specific property to run OC→OD rollover"
                     : `Roll all in-house OC suites in ${rolloverProperty?.code ?? "your property"} to OD for stayover housekeeping`
                 }
               >
-                <Moon className="h-4 w-4 mr-2 text-muted-foreground" />
+                <Moon className="h-4 w-4 mr-2 text-[#E08E45]" />
                 {runningRollover
                   ? "Rolling over..."
                   : rolloverProperty?.code
                     ? `Run OC→OD (${rolloverProperty.code})`
-                    : "Run OC→OD rollover"}
+                    : "Run OC→OD Rollover"}
               </Button>
             )}
             {canMutateRooms && (
               <Button
                 onClick={openCreateModal}
-                className="ds-3d-copper-btn rounded-lg border-0 font-semibold"
+                className="ds-3d-copper-btn rounded-xl border-0 font-semibold"
               >
                 <Plus className="h-4 w-4 mr-2" />
-                Add room
+                Add Room
               </Button>
             )}
           </div>
         )}
       </div>
 
-      {/* URL-synced Section Tabs + Shared Global Property Selector */}
+      {/* URL-synced Section Tabs + Global "All hotels" Toggle Pill */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
         <div
           role="tablist"
           aria-label="Room management sections"
-          className="flex items-center gap-1 overflow-x-auto"
+          className="flex items-center gap-1 overflow-x-auto overflow-y-hidden"
         >
           {ROOM_ADMIN_TABS.map((tab) => {
             const isActive = activeTab === tab.id
@@ -725,7 +726,7 @@ export function RoomManagement() {
                 aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap -mb-px",
+                  "shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap",
                   isActive
                     ? "border-[var(--accent-copper)] text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground",
@@ -738,24 +739,22 @@ export function RoomManagement() {
         </div>
 
         {isGlobalRole && properties.length > 1 && activeTab !== "attributes" && (
-          <div className="w-full sm:w-64 pb-2 min-w-0">
-            <Select value={selectedProperty} onValueChange={setSelectedProperty}>
-              <SelectTrigger
-                aria-label="Filter by property"
-                className="w-full min-w-0 overflow-hidden rounded-lg [&_[data-slot=select-value]]:truncate"
-              >
-                <SelectValue placeholder="Property" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="active">Active Property</SelectItem>
-                <SelectItem value="all">All Properties</SelectItem>
-                {properties.map((p) => (
-                  <SelectItem key={p.publicId} value={p.publicId}>
-                    {p.code} · {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="pb-2">
+            <button
+              type="button"
+              aria-pressed={showAllProperties}
+              onClick={() => setShowAllProperties((prev) => !prev)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
+                showAllProperties
+                  ? "border-[var(--accent-copper)]/60 bg-[var(--accent-copper)]/15 text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              )}
+              title="Toggle between the active top-bar hotel and all hotels"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              All hotels
+            </button>
           </div>
         )}
       </div>
@@ -782,7 +781,7 @@ export function RoomManagement() {
       {activeTab === "rooms" && (
       <>
       {/* Filter Bar */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="ds-3d-card rounded-[20px] p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="relative md:col-span-5">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -930,7 +929,7 @@ export function RoomManagement() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h2 className="font-display text-lg font-bold text-foreground truncate">
-                          Room {room.number} <span className="font-sans text-sm font-normal text-muted-foreground capitalize">{room.roomType.toLowerCase()}</span>
+                          Room {room.number} · {room.roomType}
                         </h2>
                         {hierarchy && (
                           <p className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5 truncate">
@@ -942,37 +941,40 @@ export function RoomManagement() {
                       <StatusBadge status={resolveOperationalStatus(room)} showCode />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" />
-                        {room.capacity} {room.capacity === 1 ? "guest" : "guests"}
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5">
+                        <Users className="h-3 w-3" />
+                        {room.capacity} {room.capacity === 1 ? "Guest" : "Guests"}
                       </span>
                       {room.areaSqm !== null && room.areaSqm !== undefined && (
-                        <span className="inline-flex items-center gap-1 tabular-nums">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono tabular-nums">
                           <Maximize2 className="h-3 w-3" />
                           {room.areaSqm} m²
                         </span>
                       )}
                       {room.bedConfiguration && (
-                        <span className="inline-flex items-center gap-1">
-                          <BedDouble className="h-3.5 w-3.5" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5">
+                          <BedDouble className="h-3 w-3" />
                           {room.bedConfiguration}
                         </span>
                       )}
                     </div>
 
                     {room.attributes && room.attributes.length > 0 && (
-                      <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                         {room.attributes.slice(0, 4).map((attr) => (
-                          <span key={attr.code} className="inline-flex items-center gap-1">
-                            <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3" />
+                          <span
+                            key={attr.code}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5"
+                          >
+                            <RoomAttributeIcon iconKey={attr.iconKey} className="h-3 w-3 text-[var(--accent-copper)]" />
                             {attr.name}
                           </span>
                         ))}
                         {room.attributes.length > 4 && (
                           <span>+{room.attributes.length - 4} more</span>
                         )}
-                      </p>
+                      </div>
                     )}
 
                     {room.description && (
@@ -1812,7 +1814,7 @@ export function RoomManagement() {
         >
           <form
             onSubmit={handleSaveFeatures}
-            className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-border bg-card shadow-lg overflow-hidden"
+            className="ds-3d-card w-full max-w-lg max-h-[85vh] flex flex-col rounded-[22px] overflow-hidden"
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
               <div>
