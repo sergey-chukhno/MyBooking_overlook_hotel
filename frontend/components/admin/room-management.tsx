@@ -7,18 +7,22 @@ import {
   Building2,
   Edit,
   Eye,
+  History,
   Layers,
   Maximize2,
+  Moon,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   Users,
   X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
-import { StatusBadge } from "@/components/ds"
+import { StatusBadge, getStatusBadgeMeta } from "@/components/ds"
+import { RoomStatusHistoryModal } from "@/components/room/room-status-history-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -32,13 +36,16 @@ import {
 import {
   API_ENDPOINTS,
   apiClient,
+  resolveOperationalStatus,
+  roomOperationalApi,
   type CreateRoomRequest,
+  type OperationalRoomStatus,
   type PaginatedResponse,
   type Room,
   type UpdateRoomRequest,
 } from "@/lib/api"
 import { getSuiteImage } from "@/lib/hotel-media"
-import { canManageRooms, isGlobalScopeRole } from "@/lib/rbac"
+import { canManageRooms, isGlobalScopeRole, normalizeRoleForDisplay } from "@/lib/rbac"
 
 interface RoomFormState {
   propertyPublicId: string
@@ -157,6 +164,31 @@ function parseOptionalInt(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+const STANDARD_TRANSITION_PAIRS = new Set([
+  "VD->VC",
+  "OD->OC",
+  "VC->INS",
+  "INS->OC",
+  "OC->VD",
+  "OD->VD",
+  "OC->OD",
+  "OOO->VD",
+  "OOS->VD",
+])
+
+function isSuperAdminOverride(
+  role: string,
+  from: OperationalRoomStatus,
+  to: OperationalRoomStatus,
+): boolean {
+  return (
+    role === "SUPER_ADMIN" &&
+    to !== "OOO" &&
+    to !== "OOS" &&
+    !STANDARD_TRANSITION_PAIRS.has(`${from}->${to}`)
+  )
+}
+
 function parseOptionalFloat(value: string): number | null {
   const trimmed = value.trim()
   if (!trimmed) return null
@@ -166,8 +198,15 @@ function parseOptionalFloat(value: string): number | null {
 
 export function RoomManagement() {
   const { user, properties, activePropertyPublicId } = useAuth()
+  const canonicalRole = normalizeRoleForDisplay(user?.role)
   const canMutateRooms = canManageRooms(user?.role)
   const isGlobalRole = isGlobalScopeRole(user?.role)
+  const canChangeOperationalStatus =
+    canonicalRole === "SUPER_ADMIN" || canonicalRole === "PROPERTY_MANAGER"
+  const canViewStatusHistory =
+    canonicalRole === "SUPER_ADMIN" ||
+    canonicalRole === "PROPERTY_MANAGER" ||
+    canonicalRole === "AUDITOR"
 
   const [rooms, setRooms] = useState<Room[]>([])
   const [loading, setLoading] = useState(true)
@@ -183,10 +222,13 @@ export function RoomManagement() {
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [showEditForm, setShowEditForm] = useState(false)
   const [showViewModal, setShowViewModal] = useState(false)
-  const [confirmAction, setConfirmAction] = useState<{
-    mode: "delete" | "restore"
-    room: Room
-  } | null>(null)
+  const [historyRoom, setHistoryRoom] = useState<Room | null>(null)
+  const [statusModalRoom, setStatusModalRoom] = useState<Room | null>(null)
+  const [statusTarget, setStatusTarget] = useState<OperationalRoomStatus>("INS")
+  const [statusReason, setStatusReason] = useState("")
+  const [statusNotes, setStatusNotes] = useState("")
+  const [runningRollover, setRunningRollover] = useState(false)
+  const [confirmRestoreRoom, setConfirmRestoreRoom] = useState<Room | null>(null)
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -199,6 +241,16 @@ export function RoomManagement() {
     if (selectedProperty === "active") return activePropertyPublicId
     return selectedProperty
   }, [activePropertyPublicId, isGlobalRole, selectedProperty])
+
+  const rolloverPropertyId = isGlobalRole
+    ? selectedProperty === "all"
+      ? null
+      : resolvedPropertyQuery
+    : activePropertyPublicId
+  const rolloverProperty = properties.find((p) => p.publicId === rolloverPropertyId) ?? null
+  const canRunRolloverNow = isGlobalRole
+    ? Boolean(rolloverPropertyId)
+    : properties.length <= 1 || Boolean(rolloverPropertyId)
 
   const fetchRooms = useCallback(async () => {
     setLoading(true)
@@ -255,7 +307,7 @@ export function RoomManagement() {
     const q = searchTerm.trim().toLowerCase()
     return rooms.filter((room) => {
       if (selectedType !== "all" && room.roomType !== selectedType) return false
-      if (selectedStatus !== "all" && room.status !== selectedStatus) return false
+      if (selectedStatus !== "all" && resolveOperationalStatus(room) !== selectedStatus) return false
       if (effectiveBuilding !== "all" && room.building !== effectiveBuilding) return false
       if (effectiveFloor !== "all" && String(room.floor ?? "") !== effectiveFloor) return false
       if (!q) return true
@@ -372,7 +424,7 @@ export function RoomManagement() {
       capacity,
       price,
       currency: editForm.currency.trim().toUpperCase(),
-      status: editForm.status,
+      status: selectedRoom.status,
       description: editForm.description.trim() || undefined,
       building: editForm.building.trim() || null,
       wing: editForm.wing.trim() || null,
@@ -400,38 +452,94 @@ export function RoomManagement() {
     }
   }
 
-  const executeConfirmAction = async () => {
-    if (!confirmAction || submitting) return
-    const { mode, room } = confirmAction
+  const executeRestoreRoom = async () => {
+    if (!confirmRestoreRoom || submitting) return
     setSubmitting(true)
     try {
-      if (mode === "delete") {
-        await apiClient.delete(API_ENDPOINTS.ADMIN_ROOMS.DELETE(room.publicId))
-        toast.success(`Room ${room.number} marked Out of Service`)
-      } else {
-        const payload: UpdateRoomRequest = {
-          number: room.number,
-          roomType: room.roomType,
-          capacity: room.capacity,
-          price: room.price,
-          currency: room.currency,
-          status: "AVAILABLE",
-          description: room.description,
-        }
-        await apiClient.put(API_ENDPOINTS.ADMIN_ROOMS.UPDATE(room.publicId), payload)
-        toast.success(`Room ${room.number} restored to Available`)
-      }
-      setConfirmAction(null)
+      await roomOperationalApi.transitionStatus(confirmRestoreRoom.publicId, {
+        newOperationalStatus: "VD",
+        reason: "Restored from Out of Service for housekeeping turnover",
+      })
+      toast.success(`Room ${confirmRestoreRoom.number} restored → VD (Vacant Dirty)`)
+      setConfirmRestoreRoom(null)
       await fetchRooms()
     } catch (err) {
-      toast.error(
-        mode === "delete"
-          ? `Unable to take Room ${room.number} out of service`
-          : `Unable to restore Room ${room.number}`,
-        { description: extractApiError(err, "Please try again.") },
-      )
+      toast.error(`Unable to restore Room ${confirmRestoreRoom.number}`, {
+        description: extractApiError(err, "Please try again."),
+      })
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const openStatusModal = (room: Room, preferredTarget?: OperationalRoomStatus) => {
+    const allowed = (room.allowedNextStatuses ?? []) as OperationalRoomStatus[]
+    if (allowed.length === 0) return
+    const initialTarget =
+      preferredTarget && allowed.includes(preferredTarget) ? preferredTarget : allowed[0]
+    setStatusModalRoom(room)
+    setStatusTarget(initialTarget)
+    setStatusReason("")
+    setStatusNotes("")
+  }
+
+  const isStatusReasonMandatory = useMemo(() => {
+    if (!statusModalRoom) return false
+    if (statusTarget === "OOO" || statusTarget === "OOS") return true
+    return isSuperAdminOverride(canonicalRole, resolveOperationalStatus(statusModalRoom), statusTarget)
+  }, [canonicalRole, statusModalRoom, statusTarget])
+
+  const handleStatusModalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!statusModalRoom || submitting) return
+    const currentOp = resolveOperationalStatus(statusModalRoom)
+    if (!statusTarget || statusTarget === currentOp) return
+    const trimmedReason = statusReason.trim()
+    if (isStatusReasonMandatory && !trimmedReason) {
+      toast.error("A reason is required for holds and emergency overrides.")
+      return
+    }
+    setSubmitting(true)
+    try {
+      await roomOperationalApi.transitionStatus(statusModalRoom.publicId, {
+        newOperationalStatus: statusTarget,
+        reason: trimmedReason || undefined,
+        notes: statusNotes.trim() || undefined,
+      })
+      toast.success(`Room ${statusModalRoom.number} → ${statusTarget}`)
+      setStatusModalRoom(null)
+      await fetchRooms()
+    } catch (err) {
+      toast.error(`Failed to transition Room ${statusModalRoom.number}`, {
+        description: extractApiError(err, "Transition rejected by operational state machine."),
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleRunNightAuditRollover = async () => {
+    if (runningRollover || !canRunRolloverNow) return
+    setRunningRollover(true)
+    try {
+      const targetProp = rolloverPropertyId
+      const res = await roomOperationalApi.runStayoverRollover(
+        targetProp,
+        "Supervised manual stayover rollover (OC -> OD)",
+      )
+      const propLabel = rolloverProperty?.code ? ` (${rolloverProperty.code})` : ""
+      toast.success(
+        res.transitionedCount > 0
+          ? `Night Audit Rollover${propLabel}: ${res.transitionedCount} suite(s) moved OC → OD`
+          : `Night Audit Rollover${propLabel}: no Occupied Clean (OC) suites to roll over`,
+      )
+      await fetchRooms()
+    } catch (err) {
+      toast.error("Night Audit rollover failed", {
+        description: extractApiError(err, "Unable to execute stayover rollover."),
+      })
+    } finally {
+      setRunningRollover(false)
     }
   }
 
@@ -465,15 +573,37 @@ export function RoomManagement() {
             Manage suites by property, building, wing, floor, capacity, and nightly rate
           </p>
         </div>
-        {canMutateRooms && (
-          <Button
-            onClick={openCreateModal}
-            className="ds-3d-copper-btn rounded-xl border-0 font-semibold"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Room
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canChangeOperationalStatus && (
+            <Button
+              variant="outline"
+              disabled={runningRollover || !canRunRolloverNow}
+              onClick={() => void handleRunNightAuditRollover()}
+              className="rounded-xl"
+              title={
+                !canRunRolloverNow
+                  ? "Select a specific property to run OC→OD rollover"
+                  : `Roll all in-house OC suites in ${rolloverProperty?.code ?? "your property"} to OD for stayover housekeeping`
+              }
+            >
+              <Moon className="h-4 w-4 mr-2 text-[#E08E45]" />
+              {runningRollover
+                ? "Rolling over..."
+                : rolloverProperty?.code
+                  ? `Run OC→OD (${rolloverProperty.code})`
+                  : "Run OC→OD Rollover"}
+            </Button>
+          )}
+          {canMutateRooms && (
+            <Button
+              onClick={openCreateModal}
+              className="ds-3d-copper-btn rounded-xl border-0 font-semibold"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add Room
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -558,7 +688,7 @@ export function RoomManagement() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(["all", "AVAILABLE", "OCCUPIED", "OUT_OF_SERVICE"] as const).map((status) => (
+            {(["all", "INS", "VC", "VD", "OC", "OD", "OOO", "OOS"] as const).map((status) => (
               <button
                 key={status}
                 type="button"
@@ -569,7 +699,7 @@ export function RoomManagement() {
                     : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {status === "all" ? "All Statuses" : status.replace(/_/g, " ")}
+                {status === "all" ? "All States" : status}
               </button>
             ))}
           </div>
@@ -653,7 +783,7 @@ export function RoomManagement() {
                           </p>
                         )}
                       </div>
-                      <StatusBadge status={room.status} />
+                      <StatusBadge status={resolveOperationalStatus(room)} showCode />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -685,7 +815,7 @@ export function RoomManagement() {
                     </p>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
                       size="sm"
@@ -698,38 +828,71 @@ export function RoomManagement() {
                       <Eye className="h-3.5 w-3.5 mr-1.5" />
                       View
                     </Button>
+                    {canChangeOperationalStatus && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-xl"
+                        disabled={(room.allowedNextStatuses ?? []).length === 0}
+                        title={
+                          (room.allowedNextStatuses ?? []).length === 0
+                            ? "No operational transitions available"
+                            : "Transition 7-state operational status"
+                        }
+                        onClick={() => openStatusModal(room)}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5 mr-1" />
+                        Status
+                      </Button>
+                    )}
+                    {canViewStatusHistory && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-xl"
+                        title="View operational status audit timeline"
+                        onClick={() => setHistoryRoom(room)}
+                      >
+                        <History className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                     {canMutateRooms && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="flex-1 rounded-xl"
-                          onClick={() => openEditModal(room)}
-                        >
-                          <Edit className="h-3.5 w-3.5 mr-1.5" />
-                          Edit
-                        </Button>
-                        {room.status === "OUT_OF_SERVICE" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-xl"
+                        title="Edit room details and pricing"
+                        onClick={() => openEditModal(room)}
+                      >
+                        <Edit className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {canChangeOperationalStatus &&
+                      (room.status === "OUT_OF_SERVICE" ? (
+                        (room.allowedNextStatuses ?? []).includes("VD") && (
                           <Button
                             variant="outline"
                             size="sm"
                             className="rounded-xl text-emerald-700 hover:text-emerald-700 dark:text-emerald-300"
-                            onClick={() => setConfirmAction({ mode: "restore", room })}
+                            title="Restore from hold to Vacant Dirty (VD)"
+                            onClick={() => setConfirmRestoreRoom(room)}
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                           </Button>
-                        ) : (
+                        )
+                      ) : (
+                        (room.allowedNextStatuses ?? []).includes("OOO") && (
                           <Button
                             variant="outline"
                             size="sm"
                             className="rounded-xl hover:text-destructive hover:border-destructive/40"
-                            onClick={() => setConfirmAction({ mode: "delete", room })}
+                            title="Flag Out of Order (OOO) with mandatory reason"
+                            onClick={() => openStatusModal(room, "OOO")}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
-                        )}
-                      </>
-                    )}
+                        )
+                      ))}
                   </div>
                 </div>
               </article>
@@ -1033,22 +1196,13 @@ export function RoomManagement() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edit-status">Status *</Label>
-                <Select
-                  value={editForm.status}
-                  onValueChange={(val) =>
-                    setEditForm((p) => ({ ...p, status: val as Room["status"] }))
-                  }
-                >
-                  <SelectTrigger id="edit-status" className="w-full min-w-0 overflow-hidden rounded-xl [&_[data-slot=select-value]]:truncate">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="AVAILABLE">Available</SelectItem>
-                    <SelectItem value="OCCUPIED">Occupied</SelectItem>
-                    <SelectItem value="OUT_OF_SERVICE">Out of Service</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>Operational Status (read-only)</Label>
+                <div className="flex h-10 items-center rounded-xl border border-input bg-muted/40 px-3">
+                  <StatusBadge status={resolveOperationalStatus(selectedRoom)} showCode />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Use the Status action on the room card for auditable 7-state operational transitions.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="edit-type">Room Type *</Label>
@@ -1238,7 +1392,7 @@ export function RoomManagement() {
                     </p>
                   )}
                 </div>
-                <StatusBadge status={selectedRoom.status} />
+                <StatusBadge status={resolveOperationalStatus(selectedRoom)} showCode />
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-sm rounded-2xl border border-border bg-muted/40 p-4">
@@ -1286,60 +1440,187 @@ export function RoomManagement() {
                 </p>
               )}
 
-              <Button
-                variant="outline"
-                className="w-full rounded-xl"
-                onClick={() => setShowViewModal(false)}
-              >
-                Close
-              </Button>
+              <div className="flex gap-2">
+                {canViewStatusHistory && (
+                  <Button
+                    variant="outline"
+                    className="flex-1 rounded-xl"
+                    onClick={() => {
+                      const room = selectedRoom
+                      setShowViewModal(false)
+                      setHistoryRoom(room)
+                    }}
+                  >
+                    <History className="h-3.5 w-3.5 mr-1.5" />
+                    Status History
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="flex-1 rounded-xl"
+                  onClick={() => setShowViewModal(false)}
+                >
+                  Close
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Confirmation Modal (Delete / Restore) */}
-      {confirmAction && (
+      {/* Supervised 7-State Operational Status / Override Modal */}
+      {statusModalRoom && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Confirm Room Status Action"
+          aria-label={`Transition Operational Status for Room ${statusModalRoom.number}`}
+        >
+          <form
+            onSubmit={handleStatusModalSubmit}
+            className="ds-3d-card w-full max-w-md rounded-[22px] p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-foreground">
+                  Operational Status · Room {statusModalRoom.number}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Current: <span className="font-mono font-semibold">{resolveOperationalStatus(statusModalRoom)}</span>
+                  {statusModalRoom.propertyCode ? ` · ${statusModalRoom.propertyCode}` : ""}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-xl"
+                onClick={() => setStatusModalRoom(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="op-status-target">Target Operational Status *</Label>
+              <Select
+                value={statusTarget}
+                onValueChange={(val) => setStatusTarget(val as OperationalRoomStatus)}
+              >
+                <SelectTrigger id="op-status-target" className="w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {((statusModalRoom.allowedNextStatuses ?? []) as OperationalRoomStatus[]).map(
+                    (code) => {
+                      const fromCode = resolveOperationalStatus(statusModalRoom)
+                      const label = getStatusBadgeMeta(code).label
+                      const overrideSuffix = isSuperAdminOverride(canonicalRole, fromCode, code)
+                        ? " (Override)"
+                        : ""
+                      return (
+                        <SelectItem key={code} value={code}>
+                          {code} · {label}
+                          {overrideSuffix}
+                        </SelectItem>
+                      )
+                    },
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="op-status-reason">
+                Reason {isStatusReasonMandatory ? "*" : "(optional)"}
+              </Label>
+              <Input
+                id="op-status-reason"
+                maxLength={160}
+                required={isStatusReasonMandatory}
+                placeholder={
+                  isStatusReasonMandatory
+                    ? "Required for OOO/OOS holds and emergency overrides"
+                    : "Optional transition note"
+                }
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                className="rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="op-status-notes">Notes (optional)</Label>
+              <textarea
+                id="op-status-notes"
+                rows={2}
+                maxLength={500}
+                value={statusNotes}
+                onChange={(e) => setStatusNotes(e.target.value)}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                placeholder="Additional audit context..."
+              />
+            </div>
+
+            <div className="flex gap-2.5 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1 rounded-xl"
+                onClick={() => setStatusModalRoom(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  submitting ||
+                  !statusTarget ||
+                  statusTarget === resolveOperationalStatus(statusModalRoom) ||
+                  (isStatusReasonMandatory && !statusReason.trim())
+                }
+                className="flex-1 ds-3d-copper-btn rounded-xl border-0 font-semibold"
+              >
+                {submitting ? "Updating..." : `Apply ${statusTarget}`}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <RoomStatusHistoryModal room={historyRoom} onClose={() => setHistoryRoom(null)} />
+
+      {/* Confirmation Modal (Restore from Hold → VD) */}
+      {confirmRestoreRoom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Restore Room to Vacant Dirty"
         >
           <div className="ds-3d-card w-full max-w-md rounded-[22px] p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-foreground">
-              {confirmAction.mode === "delete"
-                ? `Mark Room ${confirmAction.room.number} Out of Service?`
-                : `Restore Room ${confirmAction.room.number}?`}
+              Restore Room {confirmRestoreRoom.number} to VD?
             </h2>
             <p className="text-sm text-muted-foreground">
-              {confirmAction.mode === "delete"
-                ? "This removes the room from guest availability until restored. Blocked automatically if active or future confirmed reservations exist."
-                : "This returns the room to Available status for guest reservations."}
+              This clears the Out of Order / Out of Service hold and transitions the room to Vacant
+              Dirty (VD) for housekeeping turnover and inspection before guest check-in.
             </p>
             <div className="flex gap-2.5 pt-2">
               <Button
                 variant="outline"
                 className="flex-1 rounded-xl"
                 disabled={submitting}
-                onClick={() => setConfirmAction(null)}
+                onClick={() => setConfirmRestoreRoom(null)}
               >
                 Cancel
               </Button>
               <Button
                 disabled={submitting}
-                onClick={() => void executeConfirmAction()}
-                className={`flex-1 rounded-xl font-semibold ${
-                  confirmAction.mode === "delete"
-                    ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    : "ds-3d-copper-btn border-0"
-                }`}
+                onClick={() => void executeRestoreRoom()}
+                className="flex-1 ds-3d-copper-btn rounded-xl border-0 font-semibold"
               >
-                {submitting
-                  ? "Processing..."
-                  : confirmAction.mode === "delete"
-                    ? "Mark Out of Service"
-                    : "Restore Room"}
+                {submitting ? "Restoring..." : "Restore → VD"}
               </Button>
             </div>
           </div>

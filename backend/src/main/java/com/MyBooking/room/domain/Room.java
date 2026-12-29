@@ -60,6 +60,11 @@ public class Room implements PublicIdentifiable {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
     private RoomStatus status;
+
+    @NotNull(message = "Operational status is required")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "operational_status", nullable = false, length = 8)
+    private OperationalRoomStatus operationalStatus = OperationalRoomStatus.INS;
     
     @Size(max = 500, message = "Description must not exceed 500 characters")
     @Column(name = "description", length = 500)
@@ -115,6 +120,7 @@ public class Room implements PublicIdentifiable {
         this.price = price;
         this.currency = currency;
         this.status = status;
+        this.operationalStatus = OperationalRoomStatus.fromCoarseDefault(status);
     }
     
     // Getters and Setters
@@ -143,7 +149,26 @@ public class Room implements PublicIdentifiable {
     public void setCurrency(String currency) { this.currency = currency; }
     
     public RoomStatus getStatus() { return status; }
-    public void setStatus(RoomStatus status) { this.status = status; }
+    public void setStatus(RoomStatus status) {
+        this.status = status;
+        if (status != null && (this.operationalStatus == null || this.operationalStatus.toCoarseStatus() != status)) {
+            this.operationalStatus = OperationalRoomStatus.fromCoarseDefault(status);
+        }
+    }
+
+    public OperationalRoomStatus getOperationalStatus() { return operationalStatus; }
+    public void setOperationalStatus(OperationalRoomStatus operationalStatus) {
+        this.operationalStatus = operationalStatus != null ? operationalStatus : OperationalRoomStatus.INS;
+    }
+
+    /**
+     * Atomically updates both fine-grained operational status and projected coarse {@link RoomStatus}.
+     */
+    public void applyOperationalStatus(OperationalRoomStatus next) {
+        OperationalRoomStatus resolved = next != null ? next : OperationalRoomStatus.INS;
+        this.operationalStatus = resolved;
+        this.status = resolved.toCoarseStatus();
+    }
     
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

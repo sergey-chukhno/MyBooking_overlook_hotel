@@ -1,12 +1,17 @@
 package com.MyBooking.room.dto;
 
+import com.MyBooking.auth.domain.Role;
+import com.MyBooking.room.domain.OperationalRoomStatus;
 import com.MyBooking.room.domain.Property;
 import com.MyBooking.room.domain.Room;
+import com.MyBooking.room.domain.RoomOperationalStateMachine;
 import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -27,6 +32,10 @@ public class RoomResponseDto {
     private BigDecimal price;
     private String currency;
     private RoomStatus status;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private OperationalRoomStatus operationalStatus;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<OperationalRoomStatus> allowedNextStatuses;
     private String description;
     private String equipment;
     private String building;
@@ -66,10 +75,18 @@ public class RoomResponseDto {
     }
 
     public static RoomResponseDto from(Room room) {
-        return from(room, null);
+        return fromPublic(room, null);
     }
 
     public static RoomResponseDto from(Room room, Property property) {
+        return fromPublic(room, property);
+    }
+
+    /**
+     * Public guest DTO projection — deliberately omits internal housekeeping
+     * {@code operationalStatus} and {@code allowedNextStatuses}.
+     */
+    public static RoomResponseDto fromPublic(Room room, Property property) {
         RoomResponseDto dto = new RoomResponseDto(
             room.getPublicId(),
             room.getNumber(),
@@ -93,6 +110,20 @@ public class RoomResponseDto {
         dto.setFloor(room.getFloor());
         dto.setAreaSqm(room.getAreaSqm());
         dto.setBedConfiguration(room.getBedConfiguration());
+        return dto;
+    }
+
+    /**
+     * Authenticated staff/admin DTO projection including 7-state {@code operationalStatus}
+     * and caller-role-computed {@code allowedNextStatuses}.
+     */
+    public static RoomResponseDto fromOperational(Room room, Property property, Role callerRole) {
+        RoomResponseDto dto = fromPublic(room, property);
+        OperationalRoomStatus opStatus = room.getOperationalStatus() != null
+            ? room.getOperationalStatus()
+            : OperationalRoomStatus.fromCoarseDefault(room.getStatus());
+        dto.setOperationalStatus(opStatus);
+        dto.setAllowedNextStatuses(RoomOperationalStateMachine.allowedNextStatuses(opStatus, callerRole));
         return dto;
     }
 
@@ -125,6 +156,12 @@ public class RoomResponseDto {
 
     public RoomStatus getStatus() { return status; }
     public void setStatus(RoomStatus status) { this.status = status; }
+
+    public OperationalRoomStatus getOperationalStatus() { return operationalStatus; }
+    public void setOperationalStatus(OperationalRoomStatus operationalStatus) { this.operationalStatus = operationalStatus; }
+
+    public List<OperationalRoomStatus> getAllowedNextStatuses() { return allowedNextStatuses; }
+    public void setAllowedNextStatuses(List<OperationalRoomStatus> allowedNextStatuses) { this.allowedNextStatuses = allowedNextStatuses; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

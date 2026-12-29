@@ -1,5 +1,6 @@
 package com.MyBooking.room.repository;
 
+import com.MyBooking.room.domain.OperationalRoomStatus;
 import com.MyBooking.room.domain.Room;
 import com.MyBooking.room.domain.RoomStatus;
 import com.MyBooking.room.domain.RoomType;
@@ -34,6 +35,13 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Room r WHERE r.id = :id")
     Optional<Room> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Room r WHERE r.propertyId = :propertyId AND r.operationalStatus = :operationalStatus ORDER BY r.id ASC")
+    List<Room> findByPropertyIdAndOperationalStatusForUpdate(
+            @Param("propertyId") Long propertyId,
+            @Param("operationalStatus") OperationalRoomStatus operationalStatus
+    );
 
     /**
      * Find room by room number.
@@ -108,6 +116,7 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
            "(:wingLower IS NULL OR LOWER(r.wing) = :wingLower) AND " +
            "(:floor IS NULL OR r.floor = :floor) AND " +
            "(:status IS NULL OR r.status = :status) AND " +
+           "(:operationalStatus IS NULL OR r.operationalStatus = :operationalStatus) AND " +
            "(:roomType IS NULL OR r.roomType = :roomType)")
     Page<Room> searchRoomsForProperties(
             @Param("propertyIds") Set<Long> propertyIds,
@@ -116,9 +125,25 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
             @Param("wingLower") String wingLower,
             @Param("floor") Integer floor,
             @Param("status") RoomStatus status,
+            @Param("operationalStatus") OperationalRoomStatus operationalStatus,
             @Param("roomType") RoomType roomType,
             Pageable pageable
     );
+
+    default Page<Room> searchRoomsForProperties(
+            Set<Long> propertyIds,
+            String number,
+            String buildingLower,
+            String wingLower,
+            Integer floor,
+            RoomStatus status,
+            RoomType roomType,
+            Pageable pageable
+    ) {
+        return searchRoomsForProperties(
+                propertyIds, number, buildingLower, wingLower, floor, status, null, roomType, pageable
+        );
+    }
 
     /**
      * Find rooms by room type.

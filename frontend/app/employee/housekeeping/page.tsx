@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Play,
+  Sparkles,
   Wrench,
   X,
 } from "lucide-react"
@@ -28,13 +29,15 @@ import { ShiftCalendar } from "@/components/employee/shift-calendar"
 import { StaffWorkspaceShell } from "@/components/employee/staff-workspace-shell"
 import { ProtectedRoute } from "@/components/protected-route"
 import {
-  apiClient,
   dashboardBffApi,
   employeeApi,
+  resolveOperationalStatus,
+  roomOperationalApi,
   type Announcement,
   type EmployeeLeaveRequest,
   type EmployeeShift,
   type EmployeeTask,
+  type OperationalRoomStatus,
   type Room,
 } from "@/lib/api"
 import { useLocale } from "@/lib/i18n"
@@ -47,22 +50,42 @@ interface RoomBoardRow {
   location: string
   roomType: string
   capacity: number
-  status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
+  status: Room["status"]
+  operationalStatus: OperationalRoomStatus
+  allowedNextStatuses: OperationalRoomStatus[]
   description: string
 }
 
 function deriveFloor(roomNumber: string): string {
   const digits = roomNumber.replace(/\D/g, "")
-  if (digits.length >= 3) {
-    return `F${digits[0]}`
-  }
-  return "F1"
+  return digits.length >= 3 ? `F${digits[0]}` : "F1"
 }
 
-function mapStatusToKeycap(status?: string): RoomKeycapStatus {
-  if (status === "OCCUPIED") return "OC"
-  if (status === "OUT_OF_SERVICE") return "OOO"
-  return "INS"
+function formatLocation(r: Room): string {
+  const floorCode =
+    r.floor !== null && r.floor !== undefined
+      ? `F${r.floor}`
+      : deriveFloor(String(r.number ?? "101"))
+  return [r.building, r.wing, floorCode].filter(Boolean).join(" · ")
+}
+
+function extractApiError(err: unknown, fallback: string): string {
+  if (err && typeof err === "object") {
+    const rec = err as {
+      detail?: string
+      message?: string
+      response?: { detail?: string; message?: string; data?: { message?: string } }
+    }
+    return (
+      rec.response?.detail ||
+      rec.response?.message ||
+      rec.response?.data?.message ||
+      rec.detail ||
+      rec.message ||
+      fallback
+    )
+  }
+  return fallback
 }
 
 function formatShiftWindow(shift: EmployeeShift, locale: string): { date: string; hours: string } {
@@ -93,12 +116,12 @@ export default function HousekeepingWorkspacePage() {
   const [updatingRoomId, setUpdatingRoomId] = useState<string | null>(null)
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null)
 
-  // Compact Quick Room Issue / Status Modal for Housekeeping Attendants
+  // Mandatory-reason OOO / OOS Issue Modal
   const [showIssueModal, setShowIssueModal] = useState(false)
   const [issueRoomId, setIssueRoomId] = useState("")
-  const [issueTargetStatus, setIssueTargetStatus] = useState<"OUT_OF_SERVICE" | "AVAILABLE">(
-    "OUT_OF_SERVICE",
-  )
+  const [issueTargetStatus, setIssueTargetStatus] = useState<"OOO" | "OOS">("OOO")
+  const [issueReason, setIssueReason] = useState("")
+  const [issueNotes, setIssueNotes] = useState("")
 
   const fetchBoardData = useCallback(async () => {
     setLoading(true)
@@ -119,15 +142,11 @@ export default function HousekeepingWorkspacePage() {
       }
 
       const loadedRooms = payload.data.rooms as unknown as Room[]
-      const firstReportable = loadedRooms.find((r) => r.status !== "OCCUPIED")
       setTasks(payload.data.tasks as unknown as EmployeeTask[])
       setShifts(payload.data.shifts as unknown as EmployeeShift[])
       setLeaveRequests(payload.data.leaveRequests as unknown as EmployeeLeaveRequest[])
       setRooms(loadedRooms)
       setAnnouncements(payload.data.announcements as unknown as Announcement[])
-      if (firstReportable) {
-        setIssueRoomId((prev) => prev || firstReportable.publicId)
-      }
     } catch {
       setError("Failed to synchronize housekeeping shift workspace.")
     } finally {
@@ -159,24 +178,41 @@ export default function HousekeepingWorkspacePage() {
     [fetchBoardData],
   )
 
-  const handleStatusChange = useCallback(
-    async (roomPublicId: string, roomNumber: string, newStatus: "AVAILABLE" | "OUT_OF_SERVICE") => {
+  const handleOperationalTransition = useCallback(
+    async (
+      roomPublicId: string,
+      roomNumber: string,
+      target: OperationalRoomStatus,
+      reason?: string,
+      notes?: string,
+    ): Promise<boolean> => {
       setUpdatingRoomId(roomPublicId)
       try {
-        await apiClient.put(`/rooms/employee/${roomPublicId}/status`, { newStatus })
-        toast.success(`Room #${roomNumber} updated`, {
-          description: `Status changed to ${newStatus.replace(/_/g, " ")}.`,
+        await roomOperationalApi.transitionStatus(roomPublicId, {
+          newOperationalStatus: target,
+          reason: reason?.trim() || undefined,
+          notes: notes?.trim() || undefined,
+        })
+        toast.success(`Room #${roomNumber} → ${target}`, {
+          description:
+            target === "VC"
+              ? "Marked Vacant Clean — Front Desk notified for inspection."
+              : target === "OC"
+                ? "Stayover service complete — suite is Occupied Clean."
+                : target === "VD"
+                  ? "Repair cleared — suite moved to Vacant Dirty for housekeeping."
+                  : `Suite flagged ${target}.`,
         })
         await fetchBoardData()
+        return true
       } catch (err) {
-        const apiErr = err as { detail?: string; message?: string }
-        const reason =
-          apiErr?.detail ||
-          apiErr?.message ||
-          "Your role or property assignment may not permit this transition."
         toast.error(`Unable to update Room #${roomNumber}`, {
-          description: reason,
+          description: extractApiError(
+            err,
+            "Your role or the room's current state may not permit this transition.",
+          ),
         })
+        return false
       } finally {
         setUpdatingRoomId(null)
       }
@@ -184,38 +220,92 @@ export default function HousekeepingWorkspacePage() {
     [fetchBoardData],
   )
 
-  const reportableRooms = useMemo(
-    () =>
-      rooms.filter((r) =>
-        issueTargetStatus === "OUT_OF_SERVICE"
-          ? r.status === "AVAILABLE"
-          : r.status === "OUT_OF_SERVICE",
-      ),
-    [issueTargetStatus, rooms],
+  const eligibleIssueRooms = useCallback(
+    (target: "OOO" | "OOS") =>
+      rooms.filter((r) => {
+        const op = resolveOperationalStatus(r)
+        if (op === target) return false
+        if (Array.isArray(r.allowedNextStatuses) && r.allowedNextStatuses.length > 0) {
+          return r.allowedNextStatuses.includes(target)
+        }
+        return op !== "OOO" && op !== "OOS"
+      }),
+    [rooms],
   )
 
-  const handleToggleIssueTarget = (nextTarget: "OUT_OF_SERVICE" | "AVAILABLE") => {
+  const reportableRooms = useMemo(
+    () => eligibleIssueRooms(issueTargetStatus),
+    [eligibleIssueRooms, issueTargetStatus],
+  )
+
+  const openIssueModalForRoom = (room?: Room, preferredTarget: "OOO" | "OOS" = "OOO") => {
+    setIssueTargetStatus(preferredTarget)
+    setIssueReason("")
+    setIssueNotes("")
+    const eligible = eligibleIssueRooms(preferredTarget)
+    if (room && eligible.some((r) => r.publicId === room.publicId)) {
+      setIssueRoomId(room.publicId)
+    } else {
+      setIssueRoomId(eligible[0]?.publicId ?? "")
+    }
+    setShowIssueModal(true)
+  }
+
+  const handleToggleIssueTarget = (nextTarget: "OOO" | "OOS") => {
     setIssueTargetStatus(nextTarget)
-    const eligible = rooms.filter((r) =>
-      nextTarget === "OUT_OF_SERVICE"
-        ? r.status === "AVAILABLE"
-        : r.status === "OUT_OF_SERVICE",
+    const eligible = eligibleIssueRooms(nextTarget)
+    setIssueRoomId((prev) =>
+      eligible.some((r) => r.publicId === prev) ? prev : eligible[0]?.publicId ?? "",
     )
-    setIssueRoomId(eligible[0]?.publicId ?? "")
   }
 
   const handleQuickIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const targetRoom = reportableRooms.find((r) => r.publicId === issueRoomId)
     if (!targetRoom) return
-    await handleStatusChange(targetRoom.publicId, String(targetRoom.number), issueTargetStatus)
-    setShowIssueModal(false)
+    const trimmedReason = issueReason.trim()
+    if (!trimmedReason) {
+      toast.error("Please enter a reason before flagging a room OOO/OOS.")
+      return
+    }
+    const ok = await handleOperationalTransition(
+      targetRoom.publicId,
+      String(targetRoom.number),
+      issueTargetStatus,
+      trimmedReason,
+      issueNotes,
+    )
+    if (ok) {
+      setShowIssueModal(false)
+      setIssueReason("")
+      setIssueNotes("")
+    }
   }
+
+  // Focused turnover queue for HOUSEKEEPING: strictly VD & OD suites (keeps full catalog hidden)
+  const turnoverRooms = useMemo(
+    () =>
+      rooms
+        .filter((r) => {
+          const op = resolveOperationalStatus(r)
+          return op === "VD" || op === "OD"
+        })
+        .sort((a, b) => {
+          const opA = resolveOperationalStatus(a)
+          const opB = resolveOperationalStatus(b)
+          if (opA !== opB) return opA === "VD" ? -1 : 1
+          return String(a.number).localeCompare(String(b.number))
+        }),
+    [rooms],
+  )
 
   const stats = useMemo(() => {
     const openTasks = tasks.filter((t) => t.status !== "DONE").length
     const completedTasks = tasks.filter((t) => t.status === "DONE").length
-    const outOfService = rooms.filter((r) => r.status === "OUT_OF_SERVICE").length
+    const blockedCount = rooms.filter((r) => {
+      const op = resolveOperationalStatus(r)
+      return op === "OOO" || op === "OOS"
+    }).length
     const upcomingShifts = [...shifts]
       .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime())
       .filter((s) => new Date(s.endAt).getTime() >= Date.now())
@@ -229,8 +319,15 @@ export default function HousekeepingWorkspacePage() {
       : locale === "fr"
         ? "Aucun quart planifié"
         : "No upcoming shift"
-    return { openTasks, completedTasks, outOfService, nextShiftLabel, nextShiftDate }
-  }, [locale, rooms, shifts, tasks])
+    return {
+      openTasks,
+      completedTasks,
+      blockedCount,
+      turnoverCount: turnoverRooms.length,
+      nextShiftLabel,
+      nextShiftDate,
+    }
+  }, [locale, rooms, shifts, tasks, turnoverRooms.length])
 
   const buildingOptions = useMemo(() => {
     const set = new Set<string>()
@@ -256,9 +353,13 @@ export default function HousekeepingWorkspacePage() {
   const floorTiles: FloorRoomTile[] = useMemo(
     () =>
       scopedRooms.map((r) => ({
+        roomPublicId: r.publicId,
         roomNumber: String(r.number ?? r.publicId.slice(0, 4)),
-        floor: r.floor !== null && r.floor !== undefined ? `F${r.floor}` : deriveFloor(String(r.number ?? "101")),
-        status: mapStatusToKeycap(r.status),
+        floor:
+          r.floor !== null && r.floor !== undefined
+            ? `F${r.floor}`
+            : deriveFloor(String(r.number ?? "101")),
+        status: resolveOperationalStatus(r) as RoomKeycapStatus,
         suiteType: r.building ? `${r.building} · ${r.roomType}` : r.roomType,
       })),
     [scopedRooms],
@@ -266,23 +367,28 @@ export default function HousekeepingWorkspacePage() {
 
   const tableRows: RoomBoardRow[] = useMemo(() => {
     const mapped = scopedRooms.map((r) => {
-      const floorCode = r.floor !== null && r.floor !== undefined ? `F${r.floor}` : deriveFloor(String(r.number ?? "101"))
-      const location = [r.building, r.wing, floorCode].filter(Boolean).join(" · ")
+      const floorCode =
+        r.floor !== null && r.floor !== undefined
+          ? `F${r.floor}`
+          : deriveFloor(String(r.number ?? "101"))
       return {
         publicId: r.publicId,
         number: String(r.number ?? "—"),
         floor: floorCode,
-        location,
+        location: formatLocation(r),
         roomType: r.roomType ?? "STANDARD",
         capacity: r.capacity ?? 2,
         status: r.status ?? "AVAILABLE",
+        operationalStatus: resolveOperationalStatus(r),
+        allowedNextStatuses: (r.allowedNextStatuses ?? []) as OperationalRoomStatus[],
         description: r.description ?? "",
       }
     })
 
-    return [...mapped].sort((a, b) =>
-      a.status === "OUT_OF_SERVICE" ? -1 : b.status === "OUT_OF_SERVICE" ? 1 : 0,
-    )
+    return [...mapped].sort((a, b) => {
+      const rank = (s: OperationalRoomStatus) => (s === "OOO" ? 0 : s === "OOS" ? 1 : 2)
+      return rank(a.operationalStatus) - rank(b.operationalStatus)
+    })
   }, [scopedRooms])
 
   const columns: EnterpriseColumnDef<RoomBoardRow>[] = useMemo(
@@ -326,44 +432,61 @@ export default function HousekeepingWorkspacePage() {
         ),
       },
       {
-        accessorKey: "status",
-        header: locale === "fr" ? "Statut" : "Status",
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        accessorKey: "operationalStatus",
+        header: locale === "fr" ? "Statut (7 états)" : "Operational Status",
+        cell: ({ row }) => <StatusBadge status={row.original.operationalStatus} showCode />,
       },
       {
         id: "actions",
         header: locale === "fr" ? "Action Rapide" : "Quick Action",
         enableSorting: false,
         cell: ({ row }) => {
+          const op = row.original.operationalStatus
           const isBusy = updatingRoomId === row.original.publicId
-          const isOos = row.original.status === "OUT_OF_SERVICE"
+          const isBlocked = op === "OOO" || op === "OOS"
+          const roomObj = rooms.find((r) => r.publicId === row.original.publicId)
           return (
-            <div className="flex items-center gap-1.5">
-              {isOos ? (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() =>
-                    void handleStatusChange(row.original.publicId, row.original.number, "AVAILABLE")
-                  }
-                  className="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
-                >
-                  {isBusy ? "..." : locale === "fr" ? "Remettre en service" : "Mark Ready"}
-                </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isBlocked ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      void handleOperationalTransition(
+                        row.original.publicId,
+                        row.original.number,
+                        "VD",
+                        "Maintenance repair completed",
+                      )
+                    }
+                    className="rounded-lg border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-300"
+                  >
+                    {isBusy
+                      ? "..."
+                      : locale === "fr"
+                        ? "Réparé → VD"
+                        : "Repair Complete → VD"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      openIssueModalForRoom(roomObj, op === "OOO" ? "OOS" : "OOO")
+                    }
+                    className="rounded-lg border border-border bg-muted/40 px-2 py-1 font-mono text-[11px] font-medium text-foreground hover:border-[#E08E45]/50 disabled:opacity-50"
+                  >
+                    {op === "OOO" ? "→ OOS" : "→ OOO"}
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
-                  disabled={isBusy || row.original.status === "OCCUPIED"}
-                  onClick={() =>
-                    void handleStatusChange(
-                      row.original.publicId,
-                      row.original.number,
-                      "OUT_OF_SERVICE",
-                    )
-                  }
+                  disabled={isBusy}
+                  onClick={() => openIssueModalForRoom(roomObj, "OOO")}
                   className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-300"
                 >
-                  {isBusy ? "..." : locale === "fr" ? "Hors service (OOO)" : "Flag OOO"}
+                  {isBusy ? "..." : locale === "fr" ? "Bloquer OOO/OOS" : "Flag OOO / OOS"}
                 </button>
               )}
             </div>
@@ -371,7 +494,8 @@ export default function HousekeepingWorkspacePage() {
         },
       },
     ],
-    [handleStatusChange, locale, updatingRoomId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [handleOperationalTransition, locale, rooms, updatingRoomId],
   )
 
   return (
@@ -380,7 +504,7 @@ export default function HousekeepingWorkspacePage() {
         title={
           isMaintenance
             ? locale === "fr"
-              ? "Maintenance — Tâches & Suites OOO"
+              ? "Maintenance — Tâches & Suites OOO/OOS"
               : "Engineering Shift Workspace"
             : locale === "fr"
               ? "Mon Poste Gouvernance"
@@ -389,20 +513,17 @@ export default function HousekeepingWorkspacePage() {
         subtitle={
           isMaintenance
             ? locale === "fr"
-              ? "Vos interventions assignées, horaires de quart et suites hors service"
-              : "Your assigned work orders, shift schedule, and out-of-service suites"
+              ? "Vos interventions assignées, horaires de quart et suites bloquées"
+              : "Your assigned work orders, shift schedule, and OOO/OOS recovery board"
             : locale === "fr"
-              ? "Vos tâches du jour, calendrier de quart et consignes d'équipe"
-              : "Your assigned shift tasks, schedule calendar, and team briefings"
+              ? "Suites à préparer (VD/OD), tâches du jour, calendrier et consignes"
+              : "Turnover queue (VD/OD), assigned shift tasks, schedule, and team briefings"
         }
         headerActions={
-          !isMaintenance && rooms.some((r) => r.status === "AVAILABLE" || r.status === "OUT_OF_SERVICE") ? (
+          rooms.length > 0 ? (
             <button
               type="button"
-              onClick={() => {
-                handleToggleIssueTarget(issueTargetStatus)
-                setShowIssueModal(true)
-              }}
+              onClick={() => openIssueModalForRoom(undefined, "OOO")}
               className="ds-3d-copper-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
             >
               <Wrench className="h-3.5 w-3.5" />
@@ -414,17 +535,28 @@ export default function HousekeepingWorkspacePage() {
         }
       >
         <div className="space-y-6">
-          {/* Row 1: 4 Attendant-Focused Shift KPIs */}
+          {/* Row 1: 4 Shift KPIs */}
           <div className="ds-fade-up grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {!isMaintenance ? (
+              <BentoKpiCard
+                label={locale === "fr" ? "SUITES À NETTOYER" : "ROOMS TO SERVICE"}
+                value={stats.turnoverCount}
+                subtitle="VD / OD turnover queue"
+                accent={stats.turnoverCount > 0 ? "amber" : "emerald"}
+                loading={loading}
+                icon={<Sparkles className="h-4 w-4" />}
+              />
+            ) : (
+              <BentoKpiCard
+                label={locale === "fr" ? "MES TÂCHES OUVERTES" : "MY OPEN TASKS"}
+                value={stats.openTasks}
+                accent="copper"
+                loading={loading}
+                icon={<ClipboardList className="h-4 w-4" />}
+              />
+            )}
             <BentoKpiCard
-              label={locale === "fr" ? "MES TÂCHES OUVERTES" : "MY OPEN TASKS"}
-              value={stats.openTasks}
-              accent="copper"
-              loading={loading}
-              icon={<ClipboardList className="h-4 w-4" />}
-            />
-            <BentoKpiCard
-              label={locale === "fr" ? "TERMINÉES" : "COMPLETED"}
+              label={locale === "fr" ? "TÂCHES TERMINÉES" : "COMPLETED TASKS"}
               value={stats.completedTasks}
               accent="emerald"
               loading={loading}
@@ -439,9 +571,9 @@ export default function HousekeepingWorkspacePage() {
               icon={<CalendarClock className="h-4 w-4" />}
             />
             <BentoKpiCard
-              label={locale === "fr" ? "HORS SERVICE (OOO)" : "OUT OF SERVICE"}
-              value={stats.outOfService}
-              accent={stats.outOfService > 0 ? "rose" : "emerald"}
+              label={locale === "fr" ? "BLOQUÉES (OOO/OOS)" : "OOO / OOS BLOCKED"}
+              value={stats.blockedCount}
+              accent={stats.blockedCount > 0 ? "rose" : "emerald"}
               loading={loading}
               icon={<Wrench className="h-4 w-4" />}
             />
@@ -464,6 +596,111 @@ export default function HousekeepingWorkspacePage() {
             </div>
           ) : (
             <>
+              {/* Focused Turnover Queue for HOUSEKEEPING (VD / OD only — full catalog stays hidden) */}
+              {!isMaintenance && (
+                <section className="ds-3d-card ds-fade-up rounded-[20px] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.09em] text-foreground">
+                        {locale === "fr"
+                          ? "SUITES À PRÉPARER (VD / OD)"
+                          : "ROOMS NEEDING SERVICE (VD / OD)"}
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        {locale === "fr"
+                          ? "VD passe en VC (à inspecter par la réception) ; OD passe en OC (recouche faite)."
+                          : "Checkout rooms (VD) advance to VC for inspection; stayovers (OD) return to OC."}
+                      </p>
+                    </div>
+                    <Sparkles className="h-4 w-4 text-[#E08E45]" />
+                  </div>
+
+                  {loading ? (
+                    <div className="h-24 animate-pulse rounded-xl bg-muted/60" />
+                  ) : turnoverRooms.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 py-8 text-center">
+                      <CheckCircle2 className="mb-2 h-6 w-6 text-emerald-500" />
+                      <p className="text-sm font-medium text-foreground">
+                        {locale === "fr"
+                          ? "Aucune chambre sale (VD/OD) en attente"
+                          : "All turnover and stayover rooms are caught up"}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {locale === "fr"
+                          ? "Les départs (VD) et recouches Night Audit (OD) apparaîtront ici automatiquement."
+                          : "Checkouts (VD) and Night Audit stayovers (OD) appear here automatically."}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      {turnoverRooms.map((room) => {
+                        const op = resolveOperationalStatus(room)
+                        const isBusy = updatingRoomId === room.publicId
+                        const target: OperationalRoomStatus = op === "VD" ? "VC" : "OC"
+                        const loc = formatLocation(room)
+                        return (
+                          <div
+                            key={room.publicId}
+                            className="flex flex-col justify-between gap-3 rounded-xl border border-border/75 bg-muted/25 p-4"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-mono text-sm font-bold text-foreground">
+                                  Room #{room.number}
+                                  <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">
+                                    · {room.roomType}
+                                  </span>
+                                </p>
+                                {loc && (
+                                  <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                                    {loc}
+                                  </p>
+                                )}
+                              </div>
+                              <StatusBadge status={op} showCode />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleOperationalTransition(
+                                    room.publicId,
+                                    String(room.number),
+                                    target,
+                                  )
+                                }
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                {isBusy
+                                  ? "..."
+                                  : op === "VD"
+                                    ? locale === "fr"
+                                      ? "Propre (VC)"
+                                      : "Mark Clean (VC)"
+                                    : locale === "fr"
+                                      ? "Recouche faite (OC)"
+                                      : "Mark Serviced (OC)"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => openIssueModalForRoom(room, "OOO")}
+                                title="Report issue (OOO/OOS)"
+                                className="inline-flex items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 p-1.5 text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
+                              >
+                                <Wrench className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
               {/* Row 2: Tasks (7 cols) + Department Briefings (5 cols) */}
               <div className="ds-fade-up grid grid-cols-1 gap-5 xl:grid-cols-12">
                 <div className="ds-3d-card rounded-[20px] p-5 xl:col-span-7 space-y-4">
@@ -493,8 +730,8 @@ export default function HousekeepingWorkspacePage() {
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {locale === "fr"
-                          ? "Votre responsable publiera ici vos priorités de ménage."
-                          : "Your Property Manager will assign cleaning priorities here."}
+                          ? "Votre responsable publiera ici vos priorités."
+                          : "Your Property Manager will assign additional priorities here."}
                       </p>
                     </div>
                   ) : (
@@ -508,15 +745,11 @@ export default function HousekeepingWorkspacePage() {
                           >
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm font-medium text-foreground">
-                                  {task.title}
-                                </p>
+                                <p className="text-sm font-medium text-foreground">{task.title}</p>
                                 <StatusBadge status={task.status} />
                               </div>
                               {task.description && (
-                                <p className="text-xs text-muted-foreground">
-                                  {task.description}
-                                </p>
+                                <p className="text-xs text-muted-foreground">{task.description}</p>
                               )}
                             </div>
 
@@ -551,7 +784,6 @@ export default function HousekeepingWorkspacePage() {
                   )}
                 </div>
 
-                {/* Department Briefings */}
                 <div className="ds-3d-card flex flex-col justify-between rounded-[20px] p-5 xl:col-span-5 space-y-3">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -600,12 +832,12 @@ export default function HousekeepingWorkspacePage() {
                 </div>
               </div>
 
-              {/* Row 3: Full-Width Enterprise Interactive Shift & Leave Calendar */}
+              {/* Row 3: Interactive Shift & Leave Calendar */}
               <div className="ds-fade-up">
                 <ShiftCalendar shifts={shifts} leaveRequests={leaveRequests} locale={locale} />
               </div>
 
-              {/* Row 3: Full-hotel Floor Matrix & OOO triage reserved strictly for Maintenance */}
+              {/* Row 4: Full-hotel 7-State Floor Matrix & OOO/OOS triage reserved for Maintenance */}
               {isMaintenance && (
                 <div className="ds-fade-up space-y-4">
                   {buildingOptions.length > 1 && (
@@ -630,8 +862,8 @@ export default function HousekeepingWorkspacePage() {
                     <FloorRoomGrid
                       title={
                         locale === "fr"
-                          ? "MATRICE DES SUITES HORS SERVICE"
-                          : "OUT-OF-SERVICE & FLOOR MATRIX"
+                          ? "MATRICE 7 ÉTATS & MAINTENANCE"
+                          : "7-STATE FLOOR & MAINTENANCE MATRIX"
                       }
                       rooms={floorTiles}
                       onSelectRoom={(tile) =>
@@ -658,8 +890,8 @@ export default function HousekeepingWorkspacePage() {
                     pageSize={6}
                     searchPlaceholder={
                       locale === "fr"
-                        ? "Rechercher par chambre, étage ou catégorie..."
-                        : "Search by room #, floor, or suite type..."
+                        ? "Rechercher par chambre, étage ou statut..."
+                        : "Search by room #, floor, or status..."
                     }
                     emptyTitle={
                       locale === "fr" ? "Aucune suite trouvée" : "No suites match your filter"
@@ -671,13 +903,13 @@ export default function HousekeepingWorkspacePage() {
           )}
         </div>
 
-        {/* Compact Quick Room Issue / Status Modal for Housekeeping Attendants */}
+        {/* Mandatory-Reason Room Issue Modal (OOO / OOS) */}
         {showIssueModal && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
-            aria-label="Report Room Issue or Status"
+            aria-label="Flag Room Out of Order or Out of Service"
           >
             <form
               onSubmit={handleQuickIssueSubmit}
@@ -686,12 +918,14 @@ export default function HousekeepingWorkspacePage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-lg font-bold text-foreground">
-                    {locale === "fr" ? "Signaler un Problème Chambre" : "Report Room Issue / Status"}
+                    {locale === "fr"
+                      ? "Signaler un Problème Chambre"
+                      : "Report Room Issue (OOO / OOS)"}
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     {locale === "fr"
-                      ? "Signalez une suite hors service (OOO) ou remettez-la disponible."
-                      : "Flag a suite out of service for Engineering or mark it ready."}
+                      ? "Un motif obligatoire est enregistré dans l'historique d'audit."
+                      : "A mandatory reason is recorded in the auditable room status log."}
                   </p>
                 </div>
                 <button
@@ -704,45 +938,43 @@ export default function HousekeepingWorkspacePage() {
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {locale === "fr" ? "Action" : "Action"}
+                  {locale === "fr" ? "Type de blocage" : "Hold Type"}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handleToggleIssueTarget("OUT_OF_SERVICE")}
+                    onClick={() => handleToggleIssueTarget("OOO")}
                     className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                      issueTargetStatus === "OUT_OF_SERVICE"
+                      issueTargetStatus === "OOO"
                         ? "border-rose-500/60 bg-rose-500/18 text-rose-700 dark:text-rose-300"
                         : "border-border bg-muted/30 text-muted-foreground"
                     }`}
                   >
-                    Flag OOO
+                    OOO · Out of Order
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleToggleIssueTarget("AVAILABLE")}
+                    onClick={() => handleToggleIssueTarget("OOS")}
                     className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                      issueTargetStatus === "AVAILABLE"
-                        ? "border-emerald-500/60 bg-emerald-500/18 text-emerald-700 dark:text-emerald-300"
+                      issueTargetStatus === "OOS"
+                        ? "border-amber-500/60 bg-amber-500/18 text-amber-800 dark:text-amber-300"
                         : "border-border bg-muted/30 text-muted-foreground"
                     }`}
                   >
-                    Mark Ready
+                    OOS · Out of Service
                   </button>
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {locale === "fr" ? "Chambre" : "Suite"}
                 </label>
                 {reportableRooms.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground">
-                    {issueTargetStatus === "OUT_OF_SERVICE"
-                      ? "No available suites to flag out of service."
-                      : "No out-of-service suites to mark ready."}
+                    No eligible suites can be transitioned to {issueTargetStatus}.
                   </p>
                 ) : (
                   <select
@@ -752,11 +984,48 @@ export default function HousekeepingWorkspacePage() {
                   >
                     {reportableRooms.map((r) => (
                       <option key={r.publicId} value={r.publicId}>
-                        Room #{r.number} ({r.roomType}) — {r.status}
+                        Room #{r.number} ({r.roomType}) — {resolveOperationalStatus(r)}
                       </option>
                     ))}
                   </select>
                 )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="hk-issue-reason"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  {locale === "fr" ? "Motif obligatoire *" : "Mandatory Reason *"}
+                </label>
+                <input
+                  id="hk-issue-reason"
+                  type="text"
+                  required
+                  maxLength={160}
+                  value={issueReason}
+                  onChange={(e) => setIssueReason(e.target.value)}
+                  placeholder="e.g., HVAC leak, broken latch, deep carpet clean..."
+                  className="ds-3d-recessed h-9 w-full rounded-xl px-3 text-xs text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="hk-issue-notes"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  {locale === "fr" ? "Notes (optionnel)" : "Notes (optional)"}
+                </label>
+                <textarea
+                  id="hk-issue-notes"
+                  rows={2}
+                  maxLength={500}
+                  value={issueNotes}
+                  onChange={(e) => setIssueNotes(e.target.value)}
+                  placeholder="Additional details for Engineering / Front Desk..."
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -769,14 +1038,19 @@ export default function HousekeepingWorkspacePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={Boolean(updatingRoomId) || reportableRooms.length === 0 || !issueRoomId}
+                  disabled={
+                    Boolean(updatingRoomId) ||
+                    reportableRooms.length === 0 ||
+                    !issueRoomId ||
+                    !issueReason.trim()
+                  }
                   className="ds-3d-copper-btn rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
                 >
                   {updatingRoomId
                     ? "Updating..."
                     : locale === "fr"
-                      ? "Mettre à jour"
-                      : "Update Status"}
+                      ? `Passer en ${issueTargetStatus}`
+                      : `Flag ${issueTargetStatus}`}
                 </button>
               </div>
             </form>

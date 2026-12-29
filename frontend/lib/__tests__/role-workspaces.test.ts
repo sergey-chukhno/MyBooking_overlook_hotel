@@ -2,6 +2,8 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { DS_CHART_PALETTE, getSemanticChartColor } from "@/components/ds"
+import { resolveOperationalStatus } from "@/lib/api"
+import { RoomItemSchema } from "@/lib/bff/dashboard-schemas"
 import { buildCsvContent, escapeCsvCell } from "@/lib/csv-export"
 import { getDefaultWorkspacePath, type UserRole } from "@/lib/rbac"
 
@@ -46,29 +48,31 @@ describe("P4-W3-T03 Purpose-Built Role Workspaces Contracts", () => {
     expect(source).not.toMatch(/apiClient\.(post|put|patch|delete)\s*\(/i)
   })
 
-  it("wires Housekeeping & Engineering Board (/employee/housekeeping) to BFF composition and real room status mutations", () => {
+  it("wires Housekeeping & Engineering Board (/employee/housekeeping) to BFF composition and 7-state room transitions", () => {
     const source = readFrontendFile("app/employee/housekeeping/page.tsx")
+    const api = readFrontendFile("lib/api.ts")
     const composer = readFrontendFile("lib/bff/dashboard-composer.ts")
     expect(source).toContain("<ProtectedRoute")
     expect(source).toContain("<StaffWorkspaceShell")
     expect(source).toContain("activePropertyPublicId")
     expect(source).toContain("dashboardBffApi.getStaffDashboard()")
-    expect(source).toContain("/rooms/employee/${roomPublicId}/status")
+    expect(source).toContain("roomOperationalApi.transitionStatus")
+    expect(api).toContain("/rooms/employee/${roomPublicId}/operational-status")
     expect(source).toContain("FloorRoomGrid")
     expect(source).toContain("EnterpriseDataTable")
     expect(composer).toContain("/api/rooms/employee/search")
   })
 
-  it("wires Front Desk Workspace (/employee/front-desk) to BFF composition and real room transition mutations", () => {
+  it("wires Front Desk Workspace (/employee/front-desk) to BFF composition and 7-state room transition mutations", () => {
     const source = readFrontendFile("app/employee/front-desk/page.tsx")
     const composer = readFrontendFile("lib/bff/dashboard-composer.ts")
     expect(source).toContain("<ProtectedRoute")
     expect(source).toContain("<StaffWorkspaceShell")
     expect(source).toContain("activePropertyPublicId")
     expect(source).toContain("dashboardBffApi.getStaffDashboard()")
-    expect(source).toContain("/rooms/employee/${roomPublicId}/status")
-    expect(source).toContain("Check In")
-    expect(source).toContain("Check Out")
+    expect(source).toContain("roomOperationalApi.transitionStatus")
+    expect(source).toContain("Check In (OC)")
+    expect(source).toContain("Check Out → VD")
     expect(source).toContain("<ShiftCalendar")
     expect(source).toContain("FloorRoomGrid")
     expect(source).toContain("EnterpriseDataTable")
@@ -147,5 +151,78 @@ describe("P4-W3-T03 Purpose-Built Role Workspaces Contracts", () => {
     expect(adminLayout).toContain("/admin/employees")
     expect(adminLayout).not.toContain("/admin/leave")
     expect(adminLayout).not.toContain("/admin/announcements")
+  })
+})
+
+describe("P4-W4-T02 7-State Operational Room Machine Contracts", () => {
+  it("resolves all 7 operational statuses and normalizes casing/whitespace with coarse fallbacks", () => {
+    const sevenStates = ["VD", "VC", "INS", "OC", "OD", "OOO", "OOS"] as const
+    for (const code of sevenStates) {
+      expect(resolveOperationalStatus({ operationalStatus: code, status: "AVAILABLE" })).toBe(code)
+    }
+    expect(resolveOperationalStatus({ operationalStatus: " vd ", status: "AVAILABLE" })).toBe("VD")
+    expect(resolveOperationalStatus({ operationalStatus: "oos", status: "OUT_OF_SERVICE" })).toBe("OOS")
+
+    // Fallbacks when operationalStatus is null, omitted, or unknown
+    expect(resolveOperationalStatus({ operationalStatus: null, status: "OCCUPIED" })).toBe("OC")
+    expect(resolveOperationalStatus({ operationalStatus: undefined, status: "OUT_OF_SERVICE" })).toBe("OOO")
+    expect(resolveOperationalStatus({ operationalStatus: "UNKNOWN", status: "AVAILABLE" })).toBe("INS")
+    expect(resolveOperationalStatus({})).toBe("INS")
+  })
+
+  it("validates RoomItemSchema with 7-state fields present or nullish/omitted", () => {
+    const operational = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000001",
+      number: "101",
+      roomType: "DELUXE",
+      status: "AVAILABLE",
+      operationalStatus: "VC",
+      allowedNextStatuses: ["INS", "OOO", "OOS"],
+    })
+    expect(operational.success).toBe(true)
+    if (operational.success) {
+      expect(operational.data.operationalStatus).toBe("VC")
+      expect(operational.data.allowedNextStatuses).toEqual(["INS", "OOO", "OOS"])
+    }
+
+    const publicNullish = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000002",
+      number: "204",
+      operationalStatus: null,
+      allowedNextStatuses: null,
+    })
+    expect(publicNullish.success).toBe(true)
+
+    const omitted = RoomItemSchema.safeParse({
+      publicId: "019d3a1f-0000-7000-8000-000000000003",
+    })
+    expect(omitted.success).toBe(true)
+  })
+
+  it("enforces zero coarse status bypasses and clean auto-refresh contracts", () => {
+    const roomMgmt = readFrontendFile("components/admin/room-management.tsx")
+    expect(roomMgmt).toContain("roomOperationalApi.transitionStatus")
+    expect(roomMgmt).toContain("roomOperationalApi.runStayoverRollover")
+    expect(roomMgmt).not.toContain("ADMIN_ROOMS.DELETE")
+    expect(roomMgmt).not.toContain("apiClient.delete(")
+    expect(roomMgmt).toContain("status: selectedRoom.status")
+    expect(roomMgmt).toContain("getStatusBadgeMeta")
+
+    const frontDesk = readFrontendFile("app/employee/front-desk/page.tsx")
+    expect(frontDesk).toContain("visibilitychange")
+    expect(frontDesk).not.toContain('window.addEventListener("focus"')
+    expect(frontDesk).toContain("selectedRoomId")
+    expect(frontDesk).toContain("RoomStatusHistoryModal")
+
+    const historyModal = readFrontendFile("components/room/room-status-history-modal.tsx")
+    expect(historyModal).not.toContain("setLoading(true)")
+
+    // Public guest pages must never leak internal housekeeping/operational codes
+    const publicRooms = readFrontendFile("app/rooms/page.tsx")
+    const publicRoomDetail = readFrontendFile("app/rooms/[id]/page.tsx")
+    expect(publicRooms).not.toContain("operationalStatus")
+    expect(publicRooms).not.toContain("allowedNextStatuses")
+    expect(publicRoomDetail).not.toContain("operationalStatus")
+    expect(publicRoomDetail).not.toContain("allowedNextStatuses")
   })
 })

@@ -45,3 +45,9 @@ springdoc:
     enabled: true
   swagger-ui:
     path: /swagger-ui.html
+
+mybooking:
+  room:
+    night-audit:
+      enabled: ${MYBOOKING_NIGHT_AUDIT_ENABLED:true}
+      hour: ${MYBOOKING_NIGHT_AUDIT_HOUR:2}

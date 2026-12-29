@@ -45,6 +45,7 @@ import {
 } from "@/lib/rbac"
 import {
   dashboardBffApi,
+  resolveOperationalStatus,
   type Event,
   type Feedback,
   type Reservation,
@@ -76,14 +77,6 @@ interface EventLedgerRow {
   capacity: number
   price: number
   currency: string
-}
-
-function mapRoomStatusToKeycap(status: string | undefined): RoomKeycapStatus {
-  const normalized = (status ?? "").trim().toUpperCase()
-  if (normalized === "AVAILABLE" || normalized === "INS" || normalized === "VC") return "INS"
-  if (normalized === "OCCUPIED" || normalized === "OC") return "OC"
-  if (normalized === "OUT_OF_SERVICE" || normalized === "OOO" || normalized === "OOS") return "OOO"
-  return "VD"
 }
 
 function deriveFloorLabel(roomNumber: string): string {
@@ -257,12 +250,13 @@ export function DashboardOverview() {
   const floorTiles: FloorRoomTile[] = useMemo(
     () =>
       rooms.slice(0, 32).map((room) => ({
+        roomPublicId: room.publicId,
         roomNumber: String(room.number ?? room.id),
         floor:
           room.floor !== null && room.floor !== undefined
             ? `F${room.floor}`
             : deriveFloorLabel(String(room.number ?? "101")),
-        status: mapRoomStatusToKeycap(room.status),
+        status: resolveOperationalStatus(room) as RoomKeycapStatus,
         suiteType: room.roomType,
       })),
     [rooms],

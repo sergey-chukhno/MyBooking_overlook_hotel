@@ -276,6 +276,23 @@ public class RoomService {
                                    boolean floorProvided, Integer floor,
                                    boolean areaSqmProvided, BigDecimal areaSqm,
                                    boolean bedConfigurationProvided, String bedConfiguration) {
+        return updateRoomWithPatch(roomId, number, roomType, price, currency, capacity, description, status,
+            buildingProvided, building, wingProvided, wing, floorProvided, floor,
+            areaSqmProvided, areaSqm, bedConfigurationProvided, bedConfiguration, null);
+    }
+
+    /**
+     * P4-W4-T02: Patch room metadata and record an audit {@link RoomStatusUpdate} row whenever
+     * coarse {@code status} changes with a non-null {@code statusActor}.
+     */
+    public Room updateRoomWithPatch(Long roomId, String number, RoomType roomType,
+                                   BigDecimal price, String currency, Integer capacity, String description, RoomStatus status,
+                                   boolean buildingProvided, String building,
+                                   boolean wingProvided, String wing,
+                                   boolean floorProvided, Integer floor,
+                                   boolean areaSqmProvided, BigDecimal areaSqm,
+                                   boolean bedConfigurationProvided, String bedConfiguration,
+                                   User statusActor) {
         String normalizedNumber = normalizeRoomNumber(number);
         String normalizedCurrency = normalizeCurrency(currency);
         validateRoomPriceAndCapacity(price, capacity);
@@ -295,6 +312,9 @@ public class RoomService {
             throw new BusinessRuleException("Cannot reduce room capacity below active reservation guest count");
         }
 
+        RoomStatus oldStatus = room.getStatus();
+        OperationalRoomStatus oldOp = effectiveOperationalStatus(room);
+
         room.setNumber(normalizedNumber);
         room.setRoomType(roomType);
         room.setPrice(price);
@@ -302,6 +322,7 @@ public class RoomService {
         room.setCapacity(capacity);
         room.setDescription(description);
         room.setStatus(status);
+        OperationalRoomStatus newOp = effectiveOperationalStatus(room);
         if (buildingProvided) {
             room.setBuilding(normalizeOptional(building));
         }
@@ -318,14 +339,23 @@ public class RoomService {
             room.setBedConfiguration(normalizeOptional(bedConfiguration));
         }
 
+        Room savedRoom;
         try {
-            return roomRepository.save(room);
+            savedRoom = roomRepository.save(room);
         } catch (DataIntegrityViolationException ex) {
             if (isRoomNumberUniqueViolation(ex)) {
                 throw new ConflictException("Room number already exists: " + normalizedNumber, ex);
             }
             throw ex;
         }
+
+        if (statusActor != null && oldStatus != status) {
+            logRoomStatusUpdate(
+                savedRoom, oldStatus, status, oldOp, newOp,
+                "Catalog status updated", statusActor
+            );
+        }
+        return savedRoom;
     }
 
     /**
@@ -414,11 +444,13 @@ public class RoomService {
         ensureNoActiveReservationsForOutOfService(roomId, newStatus);
         
         RoomStatus oldStatus = room.getStatus();
+        OperationalRoomStatus oldOp = effectiveOperationalStatus(room);
         room.setStatus(newStatus);
+        OperationalRoomStatus newOp = effectiveOperationalStatus(room);
         Room savedRoom = roomRepository.save(room);
         
         // Log status update
-        logRoomStatusUpdate(room, oldStatus, newStatus, "Status updated", updatedBy);
+        logRoomStatusUpdate(room, oldStatus, newStatus, oldOp, newOp, "Status updated", updatedBy);
         
         return savedRoom;
     }
@@ -431,12 +463,14 @@ public class RoomService {
             .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
         ensureNoActiveReservationsForOutOfService(roomId, newStatus);
         RoomStatus oldStatus = room.getStatus();
+        OperationalRoomStatus oldOp = effectiveOperationalStatus(room);
         
         room.setStatus(newStatus);
+        OperationalRoomStatus newOp = effectiveOperationalStatus(room);
         Room savedRoom = roomRepository.save(room);
         
         // Log status change with user context, notes, and reason
-        logRoomStatusUpdateWithDetails(room, oldStatus, newStatus, updateReason, updatedBy, notes);
+        logRoomStatusUpdateWithDetails(room, oldStatus, newStatus, oldOp, newOp, updateReason, updatedBy, notes);
         
         return savedRoom;
     }
@@ -465,14 +499,160 @@ public class RoomService {
             throw new BusinessRuleException("Cannot mark room as out of service while it has active or future confirmed reservations");
         }
         RoomStatus oldStatus = room.getStatus();
+        OperationalRoomStatus oldOp = effectiveOperationalStatus(room);
         
         room.setStatus(RoomStatus.OUT_OF_SERVICE);
+        OperationalRoomStatus newOp = effectiveOperationalStatus(room);
         Room savedRoom = roomRepository.save(room);
         
         // Log status change with reason and user context
-        logRoomStatusUpdate(room, oldStatus, RoomStatus.OUT_OF_SERVICE, reason, updatedBy);
+        logRoomStatusUpdate(room, oldStatus, RoomStatus.OUT_OF_SERVICE, oldOp, newOp, reason, updatedBy);
         
         return savedRoom;
+    }
+
+    // ========== 7-STATE OPERATIONAL ROOM MACHINE (P4-W4-T02) ==========
+
+    /**
+     * Transitions a room through the role-guarded 7-state operational status machine,
+     * atomically projecting onto coarse {@link RoomStatus} and appending an audit record.
+     */
+    @Transactional
+    public Room transitionOperationalStatus(
+            Long roomId,
+            OperationalRoomStatus newOperationalStatus,
+            Role callerRole,
+            User actor,
+            String reason,
+            String notes
+    ) {
+        Room room = roomRepository.findByIdForUpdate(roomId)
+            .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
+
+        OperationalRoomStatus currentOp = effectiveOperationalStatus(room);
+        String normalizedReason = normalizeOptional(reason);
+        String normalizedNotes = normalizeOptional(notes);
+
+        if (normalizedReason != null && normalizedReason.length() > 160) {
+            throw new BusinessRuleException("Reason must not exceed 160 characters");
+        }
+        if (normalizedNotes != null && normalizedNotes.length() > 500) {
+            throw new BusinessRuleException("Notes must not exceed 500 characters");
+        }
+
+        RoomOperationalStateMachine.validateTransition(currentOp, newOperationalStatus, callerRole, normalizedReason);
+
+        RoomStatus oldCoarse = room.getStatus();
+        RoomStatus targetCoarse = newOperationalStatus.toCoarseStatus();
+        if (newOperationalStatus.isBlocked() && !currentOp.isBlocked()) {
+            ensureNoActiveReservationsForOutOfService(roomId, targetCoarse);
+        }
+
+        room.applyOperationalStatus(newOperationalStatus);
+        Room savedRoom = roomRepository.save(room);
+
+        String auditReason = normalizedReason != null
+            ? normalizedReason
+            : "Status transitioned " + currentOp + " -> " + newOperationalStatus;
+        logRoomStatusUpdateWithDetails(
+            savedRoom, oldCoarse, targetCoarse, currentOp, newOperationalStatus,
+            auditReason, actor, normalizedNotes
+        );
+        return savedRoom;
+    }
+
+    /**
+     * Returns paginated property-scoped operational status history for a room.
+     */
+    @Transactional(readOnly = true)
+    public Page<RoomStatusUpdate> getRoomStatusHistory(Long roomId, Long propertyId, Pageable pageable) {
+        return roomStatusUpdateRepository.findByRoomIdAndPropertyIdOrderByUpdatedAtDescIdDesc(
+            roomId, propertyId, pageable
+        );
+    }
+
+    /**
+     * Maps a legacy coarse {@link RoomStatus} update request onto its safe target
+     * {@link OperationalRoomStatus} so legacy endpoints still flow through
+     * {@link RoomOperationalStateMachine}.
+     */
+    public OperationalRoomStatus resolveLegacyCoarseTarget(
+            OperationalRoomStatus currentOp,
+            RoomStatus requestedCoarse,
+            Role callerRole
+    ) {
+        if (requestedCoarse == null) {
+            throw new BusinessRuleException("New status is required");
+        }
+        return switch (requestedCoarse) {
+            case OUT_OF_SERVICE -> (callerRole == Role.FRONT_DESK || callerRole == Role.EMPLOYEE)
+                ? OperationalRoomStatus.OOS
+                : OperationalRoomStatus.OOO;
+            case OCCUPIED -> OperationalRoomStatus.OC;
+            case AVAILABLE -> {
+                if (currentOp == OperationalRoomStatus.OC
+                        || currentOp == OperationalRoomStatus.OD
+                        || currentOp == OperationalRoomStatus.OOO
+                        || currentOp == OperationalRoomStatus.OOS) {
+                    yield OperationalRoomStatus.VD;
+                }
+                if (currentOp == OperationalRoomStatus.VD && callerRole == Role.HOUSEKEEPING) {
+                    yield OperationalRoomStatus.VC;
+                }
+                yield OperationalRoomStatus.INS;
+            }
+        };
+    }
+
+    /**
+     * Automated Night Audit stayover rollover (system actor, {@code isAutomatic = true}).
+     */
+    @Transactional
+    public int runStayoverDirtyRolloverForProperty(Long propertyId, String reason) {
+        return runStayoverDirtyRolloverForProperty(propertyId, reason, null, true);
+    }
+
+    /**
+     * Automated Night Audit or supervised manual stayover rollover: transitions all in-house
+     * {@code OC} rooms in the given property to {@code OD}, attributing the actual manager/admin
+     * actor when manually triggered ({@code automatic = false}).
+     */
+    @Transactional
+    public int runStayoverDirtyRolloverForProperty(Long propertyId, String reason, User actor, boolean automatic) {
+        if (propertyId == null) {
+            return 0;
+        }
+        String normalized = normalizeOptional(reason);
+        if (normalized != null && normalized.length() > 160) {
+            throw new BusinessRuleException("Reason must not exceed 160 characters");
+        }
+        String auditReason = normalized != null ? normalized : "Night Audit daily stayover rollover";
+        List<Room> occupiedCleanRooms = roomRepository.findByPropertyIdAndOperationalStatusForUpdate(
+            propertyId, OperationalRoomStatus.OC
+        );
+        if (occupiedCleanRooms.isEmpty()) {
+            return 0;
+        }
+        boolean isAuto = automatic || actor == null;
+        User resolvedActor = isAuto ? getSystemUser() : actor;
+        for (Room room : occupiedCleanRooms) {
+            RoomStatus oldCoarse = room.getStatus();
+            room.applyOperationalStatus(OperationalRoomStatus.OD);
+            roomRepository.save(room);
+
+            RoomStatusUpdate statusUpdate = new RoomStatusUpdate();
+            statusUpdate.setRoom(room);
+            statusUpdate.setPropertyId(room.getPropertyId());
+            statusUpdate.setPreviousStatus(oldCoarse);
+            statusUpdate.setNewStatus(OperationalRoomStatus.OD.toCoarseStatus());
+            statusUpdate.setPreviousOperationalStatus(OperationalRoomStatus.OC);
+            statusUpdate.setNewOperationalStatus(OperationalRoomStatus.OD);
+            statusUpdate.setUpdateReason(auditReason);
+            statusUpdate.setUpdatedBy(resolvedActor);
+            statusUpdate.setIsAutomatic(isAuto);
+            roomStatusUpdateRepository.save(statusUpdate);
+        }
+        return occupiedCleanRooms.size();
     }
 
     // ========== AUTOMATIC STATUS UPDATES (SYSTEM-TRIGGERED) ==========
@@ -486,12 +666,14 @@ public class RoomService {
             .orElseThrow(() -> new NotFoundException("Room not found with id: " + roomId));
         ensureNoActiveReservationsForOutOfService(roomId, newStatus);
         RoomStatus oldStatus = room.getStatus();
+        OperationalRoomStatus oldOp = effectiveOperationalStatus(room);
         
         room.setStatus(newStatus);
+        OperationalRoomStatus newOp = effectiveOperationalStatus(room);
         Room savedRoom = roomRepository.save(room);
         
         // Log automatic status change
-        logAutomaticStatusUpdate(room, oldStatus, newStatus, reason);
+        logAutomaticStatusUpdate(room, oldStatus, newStatus, oldOp, newOp, reason);
         
         return savedRoom;
     }
@@ -702,11 +884,16 @@ public class RoomService {
     /**
      * Log room status update with user context
      */
-    private void logRoomStatusUpdate(Room room, RoomStatus oldStatus, RoomStatus newStatus, String reason, User updatedBy) {
+    private void logRoomStatusUpdate(Room room, RoomStatus oldStatus, RoomStatus newStatus,
+                                     OperationalRoomStatus oldOp, OperationalRoomStatus newOp,
+                                     String reason, User updatedBy) {
         RoomStatusUpdate statusUpdate = new RoomStatusUpdate();
         statusUpdate.setRoom(room);
+        statusUpdate.setPropertyId(room.getPropertyId());
         statusUpdate.setPreviousStatus(oldStatus);
         statusUpdate.setNewStatus(newStatus);
+        statusUpdate.setPreviousOperationalStatus(oldOp);
+        statusUpdate.setNewOperationalStatus(newOp);
         statusUpdate.setUpdateReason(reason);
         statusUpdate.setUpdatedBy(updatedBy);
         statusUpdate.setIsAutomatic(false); // Manual update
@@ -714,11 +901,16 @@ public class RoomService {
         roomStatusUpdateRepository.save(statusUpdate);
     }
 
-    private void logRoomStatusUpdateWithDetails(Room room, RoomStatus oldStatus, RoomStatus newStatus, String reason, User updatedBy, String notes) {
+    private void logRoomStatusUpdateWithDetails(Room room, RoomStatus oldStatus, RoomStatus newStatus,
+                                                OperationalRoomStatus oldOp, OperationalRoomStatus newOp,
+                                                String reason, User updatedBy, String notes) {
         RoomStatusUpdate statusUpdate = new RoomStatusUpdate();
         statusUpdate.setRoom(room);
+        statusUpdate.setPropertyId(room.getPropertyId());
         statusUpdate.setPreviousStatus(oldStatus);
         statusUpdate.setNewStatus(newStatus);
+        statusUpdate.setPreviousOperationalStatus(oldOp);
+        statusUpdate.setNewOperationalStatus(newOp);
         statusUpdate.setUpdateReason(reason);
         statusUpdate.setUpdatedBy(updatedBy);
         statusUpdate.setNotes(notes);
@@ -730,19 +922,30 @@ public class RoomService {
     /**
      * Log automatic room status update (system-triggered)
      */
-    private void logAutomaticStatusUpdate(Room room, RoomStatus oldStatus, RoomStatus newStatus, String reason) {
+    private void logAutomaticStatusUpdate(Room room, RoomStatus oldStatus, RoomStatus newStatus,
+                                          OperationalRoomStatus oldOp, OperationalRoomStatus newOp,
+                                          String reason) {
         // Get or create system user for automatic updates
         User systemUser = getSystemUser();
         
         RoomStatusUpdate statusUpdate = new RoomStatusUpdate();
         statusUpdate.setRoom(room);
+        statusUpdate.setPropertyId(room.getPropertyId());
         statusUpdate.setPreviousStatus(oldStatus);
         statusUpdate.setNewStatus(newStatus);
+        statusUpdate.setPreviousOperationalStatus(oldOp);
+        statusUpdate.setNewOperationalStatus(newOp);
         statusUpdate.setUpdateReason(reason);
         statusUpdate.setUpdatedBy(systemUser);
         statusUpdate.setIsAutomatic(true); // Mark as automatic update
         
         roomStatusUpdateRepository.save(statusUpdate);
+    }
+
+    private OperationalRoomStatus effectiveOperationalStatus(Room room) {
+        return room.getOperationalStatus() != null
+            ? room.getOperationalStatus()
+            : OperationalRoomStatus.fromCoarseDefault(room.getStatus());
     }
 
     /**
@@ -915,6 +1118,18 @@ public class RoomService {
     public Page<Room> searchRoomsForProperties(Set<Long> propertyIds, String number, String building,
                                                String wing, Integer floor, RoomStatus status,
                                                RoomType roomType, Pageable pageable) {
+        return searchRoomsForProperties(propertyIds, number, building, wing, floor, status, null, roomType, pageable);
+    }
+
+    /**
+     * P4-W4-T02: Search rooms strictly within the caller's authorized property IDs, optionally
+     * filtered by fine-grained 7-state {@code operationalStatus}.
+     */
+    @Transactional(readOnly = true)
+    public Page<Room> searchRoomsForProperties(Set<Long> propertyIds, String number, String building,
+                                               String wing, Integer floor, RoomStatus status,
+                                               OperationalRoomStatus operationalStatus,
+                                               RoomType roomType, Pageable pageable) {
         if (propertyIds == null || propertyIds.isEmpty()) {
             return Page.empty(pageable);
         }
@@ -925,6 +1140,7 @@ public class RoomService {
             toLowerOrNull(wing),
             floor,
             status,
+            operationalStatus,
             roomType,
             pageable
         );
