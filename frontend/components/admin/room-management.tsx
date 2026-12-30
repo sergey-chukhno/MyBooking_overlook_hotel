@@ -10,6 +10,7 @@ import {
   Edit,
   Eye,
   History,
+  Image as ImageIcon,
   Layers,
   Maximize2,
   Moon,
@@ -26,6 +27,7 @@ import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
 import { RoomAttributesPanel } from "@/components/admin/room-attributes-panel"
 import { RoomConnectionsPanel } from "@/components/admin/room-connections-panel"
+import { RoomGalleryManagerModal } from "@/components/admin/room-gallery-manager-modal"
 import { VirtualSuitesPanel } from "@/components/admin/virtual-suites-panel"
 import { StatusBadge, getStatusBadgeMeta } from "@/components/ds"
 import { RoomStatusHistoryModal } from "@/components/room/room-status-history-modal"
@@ -50,9 +52,10 @@ import {
   type PaginatedResponse,
   type Room,
   type RoomAttribute,
+  type RoomPhoto,
   type UpdateRoomRequest,
 } from "@/lib/api"
-import { getSuiteImage } from "@/lib/hotel-media"
+import { getRenderableGalleryPhotos, resolvePrimaryRoomImage } from "@/lib/hotel-media"
 import { ATTRIBUTE_CATEGORY_LABELS, RoomAttributeIcon } from "@/lib/room-attribute-icons"
 import { canManageRooms, isGlobalScopeRole, normalizeRoleForDisplay } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
@@ -254,6 +257,7 @@ export function RoomManagement() {
   const [showEditForm, setShowEditForm] = useState(false)
   const [showViewModal, setShowViewModal] = useState(false)
   const [historyRoom, setHistoryRoom] = useState<Room | null>(null)
+  const [galleryRoom, setGalleryRoom] = useState<Room | null>(null)
   const [statusModalRoom, setStatusModalRoom] = useState<Room | null>(null)
   const [statusTarget, setStatusTarget] = useState<OperationalRoomStatus>("INS")
   const [statusReason, setStatusReason] = useState("")
@@ -911,15 +915,22 @@ export function RoomManagement() {
               >
                 <div className="relative h-44 w-full bg-muted overflow-hidden">
                   <img
-                    src={getSuiteImage(room.roomType)}
+                    src={resolvePrimaryRoomImage(room)}
                     alt={`Room ${room.number}`}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                   {room.propertyCode && (
                     <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/90 backdrop-blur-sm px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
                       <Building2 className="h-3 w-3 text-[var(--accent-copper)]" />
                       {room.propertyCode}
+                    </span>
+                  )}
+                  {getRenderableGalleryPhotos(room.photos).length > 0 && (
+                    <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 backdrop-blur-sm px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white">
+                      <ImageIcon className="h-3 w-3" />
+                      {getRenderableGalleryPhotos(room.photos).length}
                     </span>
                   )}
                 </div>
@@ -1028,6 +1039,16 @@ export function RoomManagement() {
                         <History className="h-3.5 w-3.5" />
                       </Button>
                     )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl"
+                      title={canManageMerchandising ? "Manage room photo gallery" : "Inspect room photo gallery"}
+                      onClick={() => setGalleryRoom(room)}
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 mr-1" />
+                      Gallery
+                    </Button>
                     {canManageMerchandising && (
                       <Button
                         variant="outline"
@@ -1551,8 +1572,9 @@ export function RoomManagement() {
           <div className="ds-3d-card w-full max-w-lg overflow-hidden rounded-[22px]">
             <div className="relative h-52 bg-muted">
               <img
-                src={getSuiteImage(selectedRoom.roomType)}
+                src={resolvePrimaryRoomImage(selectedRoom)}
                 alt={`Room ${selectedRoom.number}`}
+                referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
               <Button
@@ -1640,7 +1662,19 @@ export function RoomManagement() {
                 </div>
               )}
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 rounded-lg"
+                  onClick={() => {
+                    const room = selectedRoom
+                    setShowViewModal(false)
+                    setGalleryRoom(room)
+                  }}
+                >
+                  <ImageIcon className="h-3.5 w-3.5 mr-1.5" />
+                  Gallery
+                </Button>
                 {canManageMerchandising && (
                   <Button
                     variant="outline"
@@ -1803,6 +1837,20 @@ export function RoomManagement() {
       )}
 
       <RoomStatusHistoryModal room={historyRoom} onClose={() => setHistoryRoom(null)} />
+
+      <RoomGalleryManagerModal
+        room={galleryRoom}
+        canEdit={canManageMerchandising}
+        onClose={() => setGalleryRoom(null)}
+        onGalleryChanged={(roomPublicId, activePhotos) => {
+          setRooms((prev) =>
+            prev.map((r) => (r.publicId === roomPublicId ? { ...r, photos: activePhotos } : r)),
+          )
+          setSelectedRoom((prev) =>
+            prev && prev.publicId === roomPublicId ? { ...prev, photos: activePhotos } : prev,
+          )
+        }}
+      />
 
       {/* ABS Room Features Assignment Modal */}
       {featuresRoom && (

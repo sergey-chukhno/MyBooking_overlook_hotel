@@ -62,6 +62,19 @@ export const RoomAttributeSummarySchema = z.looseObject({
   iconKey: z.string().nullish(),
 });
 
+export const RoomPhotoSummarySchema = z.looseObject({
+  publicId: z.string().min(1),
+  roomPublicId: z.string().nullish(),
+  photoUrl: z.string().min(1),
+  caption: z.string().nullish(),
+  displayOrder: nullableNumber,
+  isPrimary: z.boolean().nullish(),
+  isActive: z.boolean().nullish(),
+  photoType: z.string().nullish(),
+  fileSize: nullableNumber,
+  fileName: z.string().nullish(),
+});
+
 export const RoomItemSchema = z.looseObject({
   publicId: z.string().min(1),
   propertyPublicId: z.string().nullish(),
@@ -76,6 +89,7 @@ export const RoomItemSchema = z.looseObject({
   operationalStatus: z.string().nullish(),
   allowedNextStatuses: z.array(z.string()).nullish(),
   attributes: z.array(RoomAttributeSummarySchema).nullish(),
+  photos: z.array(RoomPhotoSummarySchema).nullish(),
   description: z.string().nullish(),
   equipment: z.string().nullish(),
   building: z.string().nullish(),

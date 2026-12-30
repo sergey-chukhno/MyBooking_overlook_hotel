@@ -200,12 +200,15 @@ export const API_ENDPOINTS = {
     SEARCH: "/rooms",
   },
 
-  // Room Photo Management
+  // Room Photo Management (P4-W4-T04 / V20)
   ROOM_PHOTOS: {
-    ADD: (roomId: string) => `/rooms/${roomId}/photos`,
-    GET: (roomId: string) => `/rooms/${roomId}/photos`,
-    DELETE: (photoId: string) => `/rooms/photos/${photoId}`,
-    SET_PRIMARY: (photoId: string) => `/rooms/photos/${photoId}/primary`,
+    LIST: (roomId: string) => `/rooms/${encodeURIComponent(roomId)}/photos`,
+    ADD: (roomId: string) => `/rooms/${encodeURIComponent(roomId)}/photos`,
+    UPDATE: (roomId: string, photoId: string) =>
+      `/rooms/${encodeURIComponent(roomId)}/photos/${encodeURIComponent(photoId)}`,
+    REORDER: (roomId: string) => `/rooms/${encodeURIComponent(roomId)}/photos/reorder`,
+    DELETE: (roomId: string, photoId: string) =>
+      `/rooms/${encodeURIComponent(roomId)}/photos/${encodeURIComponent(photoId)}`,
   },
 
   // Reservations - Client
@@ -535,7 +538,41 @@ export interface VirtualSuiteRequest {
   componentRoomPublicIds: string[]
 }
 
-// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy, P4-W4-T02 7-state ops, P4-W4-T03 ABS)
+// ==================== RICH ROOM MEDIA GALLERY TYPES (P4-W4-T04 / V20) ====================
+
+export type RoomPhotoType =
+  | "STANDARD"
+  | "EXTERIOR"
+  | "BATHROOM"
+  | "VIEW"
+  | "AMENITY"
+  | "FLOORPLAN_2D"
+  | "PANORAMA_360"
+  | "MODEL_3D_GLB"
+
+export const ROOM_PHOTO_TYPES: readonly RoomPhotoType[] = Object.freeze([
+  "STANDARD",
+  "EXTERIOR",
+  "BATHROOM",
+  "VIEW",
+  "AMENITY",
+  "FLOORPLAN_2D",
+  "PANORAMA_360",
+  "MODEL_3D_GLB",
+])
+
+export const ROOM_PHOTO_TYPE_LABELS: Record<string, string> = {
+  STANDARD: "Suite",
+  EXTERIOR: "Exterior",
+  BATHROOM: "Bathroom",
+  VIEW: "View",
+  AMENITY: "Amenity",
+  FLOORPLAN_2D: "Floorplan 2D",
+  PANORAMA_360: "360° Panorama",
+  MODEL_3D_GLB: "3D Model (GLB)",
+}
+
+// Room interface (UUIDv7 publicId, P4-W4-T01 multi-property hierarchy, P4-W4-T02 7-state ops, P4-W4-T03 ABS, P4-W4-T04 media)
 export interface Room {
   publicId: string
   id?: string
@@ -551,6 +588,7 @@ export interface Room {
   operationalStatus?: OperationalRoomStatus | null
   allowedNextStatuses?: OperationalRoomStatus[] | null
   attributes?: RoomAttributeSummary[] | null
+  photos?: RoomPhoto[] | null
   description?: string
   equipment?: string
   building?: string | null
@@ -567,17 +605,37 @@ export interface RoomPhoto {
   publicId: string
   id?: string
   photoUrl: string
-  caption?: string
+  caption?: string | null
   roomPublicId: string
   roomId?: string
   displayOrder: number
   isPrimary: boolean
   isActive: boolean
-  photoType?: string
-  fileSize?: number
-  fileName?: string
-  createdAt: string
-  updatedAt: string
+  photoType?: RoomPhotoType | string | null
+  fileSize?: number | null
+  fileName?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface RoomPhotoCreateRequest {
+  photoUrl: string
+  caption?: string | null
+  photoType?: RoomPhotoType
+  isPrimary?: boolean
+  isActive?: boolean
+}
+
+export interface RoomPhotoUpdateRequest {
+  photoUrl?: string
+  caption?: string | null
+  photoType?: RoomPhotoType
+  isPrimary?: boolean
+  isActive?: boolean
+}
+
+export interface RoomPhotoReorderRequest {
+  orderedPhotoPublicIds: string[]
 }
 
 // Create Room Request interface
@@ -2258,6 +2316,48 @@ export const roomMerchandisingApi = {
   },
   deleteVirtualSuite: async (publicId: string): Promise<void> => {
     await apiClient.delete<void>(`/virtual-suites/${publicId}`)
+  },
+}
+
+// ==================== RICH ROOM MEDIA GALLERY API (P4-W4-T04 / V20) ====================
+
+export const roomMediaApi = {
+  listPhotos: async (
+    roomPublicId: string,
+    includeInactive = false,
+  ): Promise<RoomPhoto[]> => {
+    const suffix = includeInactive ? "?includeInactive=true" : ""
+    return apiClient.get<RoomPhoto[]>(`${API_ENDPOINTS.ROOM_PHOTOS.LIST(roomPublicId)}${suffix}`)
+  },
+  addPhoto: async (
+    roomPublicId: string,
+    body: RoomPhotoCreateRequest,
+  ): Promise<RoomPhoto> => {
+    return apiClient.post<RoomPhoto>(API_ENDPOINTS.ROOM_PHOTOS.ADD(roomPublicId), body)
+  },
+  updatePhoto: async (
+    roomPublicId: string,
+    photoPublicId: string,
+    body: RoomPhotoUpdateRequest,
+  ): Promise<RoomPhoto> => {
+    return apiClient.put<RoomPhoto>(
+      API_ENDPOINTS.ROOM_PHOTOS.UPDATE(roomPublicId, photoPublicId),
+      body,
+    )
+  },
+  reorderPhotos: async (
+    roomPublicId: string,
+    orderedPhotoPublicIds: string[],
+  ): Promise<RoomPhoto[]> => {
+    return apiClient.patch<RoomPhoto[]>(API_ENDPOINTS.ROOM_PHOTOS.REORDER(roomPublicId), {
+      orderedPhotoPublicIds,
+    } satisfies RoomPhotoReorderRequest)
+  },
+  deletePhoto: async (
+    roomPublicId: string,
+    photoPublicId: string,
+  ): Promise<void> => {
+    await apiClient.delete<void>(API_ENDPOINTS.ROOM_PHOTOS.DELETE(roomPublicId, photoPublicId))
   },
 }
 
