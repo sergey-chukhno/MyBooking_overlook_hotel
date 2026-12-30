@@ -154,7 +154,7 @@ class FlywaySchemaValidationIT {
     @DisplayName("IDP-T03..T05 / P4-W1..W2-T02: Flyway V1..V16 apply cleanly across 7 isolated schemas with 0 cross-schema FKs and Hibernate ddl-auto=validate passes")
     void flywayV1ThroughV16_AndHibernateDdlAutoValidate_ShouldPassOnPostgres16() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSizeGreaterThanOrEqualTo(19);
+        assertThat(applied).hasSizeGreaterThanOrEqualTo(20);
         assertThat(Arrays.stream(applied).map(MigrationInfo::getState))
                 .allMatch(state -> state == MigrationState.SUCCESS);
 
@@ -263,6 +263,36 @@ class FlywaySchemaValidationIT {
                 "AND column_name IN ('property_id', 'previous_operational_status', 'new_operational_status')",
                 Integer.class);
         assertThat(rsuNewCols).isEqualTo(3);
+
+        // P4-W4-T04: Flyway V20 enforces single active primary photo per room via partial unique index
+        Integer singlePrimaryIdxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'room' AND tablename = 'room_photo' " +
+                "AND indexname = 'uq_room_photo_single_primary'",
+                Integer.class);
+        assertThat(singlePrimaryIdxCount).isEqualTo(1);
+
+        Long v20RoomId = jdbcTemplate.queryForObject(
+                "SELECT id FROM room.room WHERE property_id = 1 AND number = 'V17-101'",
+                Long.class);
+        jdbcTemplate.update(
+                "INSERT INTO room.room_photo (public_id, room_id, photo_url, display_order, is_primary, is_active, photo_type) " +
+                "VALUES (gen_random_uuid(), ?, '/images/hotel/suite-deluxe.jpg', 1, TRUE, TRUE, 'STANDARD')",
+                v20RoomId);
+        // Second active primary on same room MUST fail uq_room_photo_single_primary
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO room.room_photo (public_id, room_id, photo_url, display_order, is_primary, is_active, photo_type) " +
+                "VALUES (gen_random_uuid(), ?, '/images/hotel/hero-overlook.jpg', 2, TRUE, TRUE, 'VIEW')",
+                v20RoomId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // Non-primary active photo and inactive photo MUST succeed
+        jdbcTemplate.update(
+                "INSERT INTO room.room_photo (public_id, room_id, photo_url, display_order, is_primary, is_active, photo_type) " +
+                "VALUES (gen_random_uuid(), ?, '/images/hotel/hero-overlook.jpg', 2, FALSE, TRUE, 'VIEW')",
+                v20RoomId);
+        jdbcTemplate.update(
+                "INSERT INTO room.room_photo (public_id, room_id, photo_url, display_order, is_primary, is_active, photo_type) " +
+                "VALUES (gen_random_uuid(), ?, '/images/hotel/event-spa.jpg', 3, FALSE, FALSE, 'AMENITY')",
+                v20RoomId);
 
         // P4-W2-T01: Default flagship property OVLK-01 (id = 1) must be seeded in room.property
         Integer defaultPropCount = jdbcTemplate.queryForObject(

@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,6 +71,16 @@ public interface RoomPhotoRepository extends JpaRepository<RoomPhoto, Long> {
     // Find active photos by room ordered by display order
     List<RoomPhoto> findByRoomAndIsActiveTrueOrderByDisplayOrderAsc(Room room);
     List<RoomPhoto> findByRoomIdAndIsActiveTrueOrderByDisplayOrderAsc(Long roomId);
+
+    // P4-W4-T04: Deterministic ordered lookups & batched active gallery hydration
+    List<RoomPhoto> findByRoomIdOrderByDisplayOrderAscIdAsc(Long roomId);
+    List<RoomPhoto> findByRoomIdAndIsActiveTrueOrderByDisplayOrderAscIdAsc(Long roomId);
+    List<RoomPhoto> findAllByRoomIdAndIsPrimaryTrue(Long roomId);
+
+    @Query("SELECT rp, rp.room.id FROM RoomPhoto rp " +
+           "WHERE rp.room.id IN :roomIds AND rp.isActive = true " +
+           "ORDER BY rp.room.id ASC, rp.displayOrder ASC, rp.id ASC")
+    List<Object[]> findActivePhotosWithRoomIdInOrdered(@Param("roomIds") Collection<Long> roomIds);
     
     // Find photos by room ordered by creation date
     List<RoomPhoto> findByRoomOrderByCreatedAtAsc(Room room);

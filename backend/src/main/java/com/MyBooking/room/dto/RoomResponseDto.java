@@ -44,6 +44,7 @@ public class RoomResponseDto {
     private BigDecimal areaSqm;
     private String bedConfiguration;
     private List<RoomAttributeSummaryDto> attributes = List.of();
+    private List<RoomPhotoDto> photos = List.of();
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -188,6 +189,11 @@ public class RoomResponseDto {
     public List<RoomAttributeSummaryDto> getAttributes() { return attributes; }
     public void setAttributes(List<RoomAttributeSummaryDto> attributes) {
         this.attributes = attributes != null ? attributes : List.of();
+    }
+
+    public List<RoomPhotoDto> getPhotos() { return photos; }
+    public void setPhotos(List<RoomPhotoDto> photos) {
+        this.photos = photos != null ? List.copyOf(photos) : List.of();
     }
 
     public LocalDateTime getCreatedAt() { return createdAt; }

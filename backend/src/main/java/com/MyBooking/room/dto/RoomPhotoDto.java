@@ -26,9 +26,13 @@ public class RoomPhotoDto {
     public RoomPhotoDto() {}
 
     public static RoomPhotoDto from(RoomPhoto photo) {
+        return from(photo, photo.getRoom() != null ? photo.getRoom().getPublicId() : null);
+    }
+
+    public static RoomPhotoDto from(RoomPhoto photo, UUID roomPublicId) {
         RoomPhotoDto dto = new RoomPhotoDto();
         dto.setPublicId(photo.getPublicId());
-        dto.setRoomPublicId(photo.getRoom() != null ? photo.getRoom().getPublicId() : null);
+        dto.setRoomPublicId(roomPublicId);
         dto.setPhotoUrl(photo.getPhotoUrl());
         dto.setCaption(photo.getCaption());
         dto.setDisplayOrder(photo.getDisplayOrder());

@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +62,9 @@ public class RoomService {
     
     @Autowired
     private UserIdentityPort userIdentityPort;
+
+    @Autowired(required = false)
+    private MediaUrlValidator mediaUrlValidator;
 
     @Autowired(required = false)
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
@@ -754,14 +758,19 @@ public class RoomService {
     public RoomPhoto addRoomPhoto(Long roomId, String imageUrl, String caption, boolean isPrimary) {
         Room room = roomRepository.findByIdForUpdate(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
+
+        String validatedUrl = mediaUrlValidator != null
+            ? mediaUrlValidator.validateAndNormalize(imageUrl, RoomPhotoType.STANDARD)
+            : imageUrl;
         
-        // If this is set as primary, unset other primary photos
+        // If this is set as primary, unset other primary photos and flush before inserting
         if (isPrimary) {
             Optional<RoomPhoto> existingPrimary = roomPhotoRepository.findByRoomAndIsPrimaryTrue(room);
             if (existingPrimary.isPresent()) {
                 RoomPhoto primaryPhoto = existingPrimary.get();
                 primaryPhoto.setIsPrimary(false);
                 roomPhotoRepository.save(primaryPhoto);
+                roomPhotoRepository.flush();
             }
         }
         
@@ -771,7 +780,7 @@ public class RoomService {
             nextOrder = 1;
         }
         
-        RoomPhoto photo = new RoomPhoto(imageUrl, room, nextOrder, caption);
+        RoomPhoto photo = new RoomPhoto(validatedUrl, room, nextOrder, caption);
         photo.setIsPrimary(isPrimary);
         
         return roomPhotoRepository.save(photo);
@@ -797,12 +806,13 @@ public class RoomService {
         Room lockedRoom = roomRepository.findByIdForUpdate(photo.getRoom().getId())
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + photo.getRoom().getId()));
         
-        // Unset other primary photos for this room
+        // Unset other primary photos for this room and flush before promoting
         Optional<RoomPhoto> existingPrimary = roomPhotoRepository.findByRoomAndIsPrimaryTrue(lockedRoom);
-        if (existingPrimary.isPresent()) {
+        if (existingPrimary.isPresent() && !Objects.equals(existingPrimary.get().getId(), photo.getId())) {
             RoomPhoto primaryPhoto = existingPrimary.get();
             primaryPhoto.setIsPrimary(false);
             roomPhotoRepository.save(primaryPhoto);
+            roomPhotoRepository.flush();
         }
         
         // Set this photo as primary
