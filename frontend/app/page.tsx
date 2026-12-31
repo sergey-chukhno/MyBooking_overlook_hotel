@@ -31,7 +31,7 @@ import {
   type PaginatedResponse,
   type Room,
 } from "@/lib/api"
-import { HERO_OVERLOOK_IMAGE, getEventImage, getSuiteImage } from "@/lib/hotel-media"
+import { HERO_OVERLOOK_IMAGE, getEventImage, resolvePrimaryRoomImage } from "@/lib/hotel-media"
 
 function formatMoney(amount: number, currency?: string): string {
   const code = currency || "USD"
@@ -287,11 +287,12 @@ export default function HomePage() {
                     className="block sm:w-52 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
                   >
                     <img
-                      src={getSuiteImage(room.roomType)}
+                      src={resolvePrimaryRoomImage(room)}
                       alt={suiteTitle(room)}
                       loading="lazy"
                       width={600}
                       height={450}
+                      referrerPolicy="no-referrer"
                       className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
                     />
                   </Link>

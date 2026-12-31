@@ -208,6 +208,91 @@ JOIN room.room r ON r.property_id = p.id AND r.number IN ('101', '204')
 WHERE vs.code = 'GRAND_ALPINE_CONN'
 ON CONFLICT DO NOTHING;
 
+-- P4-W4-T04 (V20): Idempotent 3-photo alpine galleries for OVLK-01 suites 101, 204, 301, 402
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000001'::uuid, r.id,
+       '/images/hotel/suite-deluxe.jpg', 'Alpine Deluxe Suite king bedroom with panoramic mountain views', 1, TRUE, TRUE, 'STANDARD', 'suite-deluxe.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000002'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'Overlook alpine lodge vista seen from the west terrace', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000001'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000003'::uuid, r.id,
+       '/images/hotel/event-spa.jpg', 'Private thermal spa access included with Deluxe stays', 3, FALSE, TRUE, 'AMENITY', 'event-spa.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000001'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000004'::uuid, r.id,
+       '/images/hotel/suite-family.jpg', 'Grand Family Suite living quarters with warm timber finishes', 1, TRUE, TRUE, 'STANDARD', 'suite-family.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000005'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'South-facing alpine ridge panorama at dusk', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000004'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000006'::uuid, r.id,
+       '/images/hotel/event-experiences.jpg', 'Evening lounge terrace overlooking the valley', 3, FALSE, TRUE, 'AMENITY', 'event-experiences.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000004'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000007'::uuid, r.id,
+       '/images/hotel/suite-double.jpg', 'Summit View Double room featuring natural stone accents', 1, TRUE, TRUE, 'STANDARD', 'suite-double.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000008'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'East wing summit view at golden hour', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000007'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000009'::uuid, r.id,
+       '/images/hotel/event-spa.jpg', 'Mineral pool and thermal wellness lounge', 3, FALSE, TRUE, 'AMENITY', 'event-spa.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000007'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000a'::uuid, r.id,
+       '/images/hotel/suite-family.jpg', 'Penthouse Family Suite master wing with dual king layout', 1, TRUE, TRUE, 'STANDARD', 'suite-family.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000b'::uuid, r.id,
+       '/images/hotel/event-experiences.jpg', 'Private penthouse terrace for alpine evenings', 2, FALSE, TRUE, 'EXTERIOR', 'event-experiences.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-00000000000a'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000c'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'Panoramic penthouse summit outlook', 3, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-00000000000a'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
 COMMIT;
 `;
     runPsql(seedSql);
@@ -242,12 +327,34 @@ COMMIT;
     );
     expect(brokenImages, `Broken images on /rooms: ${brokenImages.join(", ")}`).toEqual([]);
 
-    // Desktop suite detail verifies ABS features, connecting rooms & virtual suites (no internal status leaks)
+    // Desktop suite detail verifies ABS features, connecting rooms, virtual suites & multi-photo gallery/lightbox (no internal status leaks)
     await page.goto(`/rooms/${suitePublicId}`, { waitUntil: "networkidle" });
     await expect(page.getByText(/Alpine Panorama View/i)).toBeVisible();
     await expect(page.getByRole("heading", { name: /Connecting rooms/i })).toBeVisible();
     await expect(page.getByText(/Room 204/i)).toBeVisible();
     await expect(page.getByText(/Grand Connecting Alpine Residence/i)).toBeVisible();
+
+    // P4-W4-T04: Gallery counter, thumbnails, keyboard navigation & fullscreen lightbox
+    await expect(page.getByText("1 / 3")).toBeVisible();
+    const thumbList = page.getByRole("list", { name: "Suite gallery thumbnails" });
+    await expect(thumbList.getByRole("listitem")).toHaveCount(3);
+    await thumbList.getByRole("listitem").nth(1).click();
+    await expect(page.getByText("2 / 3")).toBeVisible();
+
+    await page.getByRole("button", { name: "Expand photo" }).click();
+    const lightbox = page.getByRole("dialog", { name: /fullscreen gallery/i });
+    await expect(lightbox).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(lightbox.getByText(/3 \/ 3/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(lightbox).toBeHidden();
+
+    const detailBrokenImages = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("img"))
+        .filter((img) => !img.complete || img.naturalWidth === 0)
+        .map((img) => img.getAttribute("src")),
+    );
+    expect(detailBrokenImages, `Broken images on /rooms/${suitePublicId}: ${detailBrokenImages.join(", ")}`).toEqual([]);
 
     await page.goto("/events", { waitUntil: "networkidle" });
     await expect(page.getByText(/Alpine Spa Session|Thermal Spa Evening/i).first()).toBeVisible();
@@ -266,9 +373,16 @@ COMMIT;
     await expect(page.getByText("Filter Suites")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Suite detail returnTo preservation for anonymous GUEST
+    // Suite detail returnTo preservation & mobile gallery check for anonymous GUEST
     await page.goto(`/rooms/${suitePublicId}`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: /Suite 101/i })).toBeVisible();
+    await expect(page.getByText(/^[1-3] \/ 3$/).first()).toBeVisible();
+    const mobileBrokenImages = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("img"))
+        .filter((img) => !img.complete || img.naturalWidth === 0)
+        .map((img) => img.getAttribute("src")),
+    );
+    expect(mobileBrokenImages, `Broken mobile images on /rooms/${suitePublicId}: ${mobileBrokenImages.join(", ")}`).toEqual([]);
     await page.getByRole("button", { name: /^Reserve$/i }).click();
     const signInLink = page.getByRole("link", { name: /Sign In to Reserve/i });
     await expect(signInLink).toBeVisible();

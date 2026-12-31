@@ -8,8 +8,8 @@ export interface ProxyRouteRule {
 }
 
 /**
- * Explicit 24-prefix route and per-prefix HTTP-method allowlist covering all 20
- * backend Spring Boot controllers (IDP-T11 / OWASP API7:2023 / T-11 / P4-W4-T03).
+ * Explicit 24-prefix route and per-prefix HTTP-method allowlist covering all 22
+ * backend Spring Boot controllers (IDP-T11 / OWASP API7:2023 / T-11 / P4-W4-T03 / P4-W4-T04).
  *
  * Sorted longest-prefix-first at lookup time so more specific prefixes such as
  * `/api/employee/reservations` (GET-only) are never shadowed by `/api/employee`.
@@ -23,7 +23,7 @@ export const BFF_PROXY_ALLOWLIST: readonly ProxyRouteRule[] = Object.freeze([
 
   // 20 domain controller prefixes
   { prefix: "/api/properties", methods: ["GET", "POST", "PUT", "DELETE"] },
-  { prefix: "/api/rooms", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { prefix: "/api/rooms", methods: ["GET", "POST", "PUT", "PATCH", "DELETE"] },
   { prefix: "/api/room-attributes", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/virtual-suites", methods: ["GET", "POST", "PUT", "DELETE"] },
   { prefix: "/api/installations", methods: ["GET"] },

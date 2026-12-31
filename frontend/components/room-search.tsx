@@ -7,6 +7,7 @@ import {
   BedDouble,
   Building2,
   CalendarDays,
+  Camera,
   DollarSign,
   Layers,
   Maximize2,
@@ -45,7 +46,7 @@ import {
   type RoomAttribute,
   type VirtualSuite,
 } from "@/lib/api"
-import { getSuiteImage } from "@/lib/hotel-media"
+import { getRenderableGalleryPhotos, resolvePrimaryRoomImage } from "@/lib/hotel-media"
 import { RoomAttributeIcon } from "@/lib/room-attribute-icons"
 import { cn } from "@/lib/utils"
 
@@ -738,16 +739,23 @@ export function RoomSearch() {
             >
               <Link
                 href={detailHref}
-                className="block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
+                className="relative block sm:w-56 shrink-0 overflow-hidden rounded-2xl bg-muted aspect-[16/10] sm:aspect-[4/3]"
               >
                 <img
-                  src={getSuiteImage(room.roomType)}
+                  src={resolvePrimaryRoomImage(room)}
                   alt={suiteTitle(room)}
                   loading="lazy"
                   width={600}
                   height={450}
+                  referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
                 />
+                {getRenderableGalleryPhotos(room.photos).length > 1 && (
+                  <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 backdrop-blur-sm px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white">
+                    <Camera className="h-3 w-3" />
+                    {getRenderableGalleryPhotos(room.photos).length}
+                  </span>
+                )}
               </Link>
 
               <div className="flex flex-1 flex-col justify-between gap-4 min-w-0">

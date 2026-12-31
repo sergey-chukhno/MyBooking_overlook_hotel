@@ -37,7 +37,7 @@ import {
   type LoyaltyAccount,
   type Room,
 } from "@/lib/api"
-import { getSuiteImage } from "@/lib/hotel-media"
+import { resolvePrimaryRoomImage } from "@/lib/hotel-media"
 
 const MAX_REDEEM_POINTS_PER_TX = 10_000
 const POINT_DOLLAR_VALUE = 0.01 // Matches LoyaltyService.calculatePointsDiscountAmount
@@ -230,8 +230,9 @@ export function SuiteBookingSheet({
       <div className="overflow-hidden rounded-2xl border border-border">
         <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
           <img
-            src={getSuiteImage(room.roomType)}
+            src={resolvePrimaryRoomImage(room)}
             alt={suiteLabel}
+            referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
           />
         </div>
@@ -269,8 +270,9 @@ export function SuiteBookingSheet({
     <form onSubmit={handleConfirm} className="space-y-5">
       <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-muted/40 p-3">
         <img
-          src={getSuiteImage(room.roomType)}
+          src={resolvePrimaryRoomImage(room)}
           alt={suiteLabel}
+          referrerPolicy="no-referrer"
           className="h-16 w-24 rounded-xl object-cover shrink-0"
         />
         <div className="min-w-0 flex-1">

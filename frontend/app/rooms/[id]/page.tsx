@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { GuestPortalShell, StatusBadge } from "@/components/ds"
 import { SuiteBookingSheet } from "@/components/guest/suite-booking-sheet"
+import { RoomPhotoGallery } from "@/components/room/room-photo-gallery"
 import { useAuth } from "@/components/auth-provider"
 import {
   API_ENDPOINTS,
@@ -37,7 +38,6 @@ import {
   type RoomConnection,
   type VirtualSuiteSummary,
 } from "@/lib/api"
-import { getSuiteImage } from "@/lib/hotel-media"
 import { CONNECTION_TYPE_LABELS, RoomAttributeIcon } from "@/lib/room-attribute-icons"
 
 const MAX_REDEEM_POINTS_PER_TX = 10_000
@@ -299,16 +299,11 @@ function RoomDetailsContent() {
             <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-8 items-start">
               {/* Left Column — Editorial Photography & Suite Details */}
               <div className="space-y-6">
-                <div className="overflow-hidden rounded-[24px] border border-border/80 bg-muted aspect-[16/10] shadow-[0_20px_50px_-24px_rgba(15,23,42,0.28)]">
-                  <img
-                    src={getSuiteImage(room.roomType)}
-                    alt={suiteTitle}
-                    fetchPriority="high"
-                    width={1200}
-                    height={750}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
+                <RoomPhotoGallery
+                  photos={room.photos}
+                  roomType={room.roomType}
+                  suiteTitle={suiteTitle}
+                />
 
                 <div className="ds-3d-card rounded-[24px] p-6 space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">

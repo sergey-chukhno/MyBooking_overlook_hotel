@@ -20,11 +20,13 @@ import com.MyBooking.room.dto.RoomAttributesReplaceRequestDto;
 import com.MyBooking.room.dto.RoomConnectionCreateRequestDto;
 import com.MyBooking.room.dto.RoomConnectionDto;
 import com.MyBooking.room.dto.RoomCreateRequestDto;
+import com.MyBooking.room.dto.RoomPhotoDto;
 import com.MyBooking.room.dto.RoomResponseDto;
 import com.MyBooking.room.dto.RoomStatusHistoryItemDto;
 import com.MyBooking.room.dto.RoomUpdateRequestDto;
 import com.MyBooking.room.dto.VirtualSuiteSummaryDto;
 import com.MyBooking.room.service.RoomMerchandisingService;
+import com.MyBooking.room.service.RoomPhotoService;
 import com.MyBooking.room.service.RoomService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +64,9 @@ public class RoomController {
 
     @Autowired(required = false)
     private RoomMerchandisingService roomMerchandisingService;
+
+    @Autowired(required = false)
+    private RoomPhotoService roomPhotoService;
 
     @Autowired
     private HotelSecurityEvaluator hotelSecurity;
@@ -176,7 +181,12 @@ public class RoomController {
             roomRequest.getAreaSqm(),
             roomRequest.getBedConfiguration()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(mapOperationalRoomToDto(createdRoom, authentication, principal));
+        Role callerRole = extractCallerRole(authentication, principal);
+        Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(createdRoom.getPropertyId()));
+        RoomResponseDto response = RoomResponseDto.fromOperational(
+            createdRoom, properties.get(createdRoom.getPropertyId()), callerRole
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PutMapping("/{roomPublicId}")
@@ -469,7 +479,7 @@ public class RoomController {
     private RoomResponseDto mapRoomToDto(Room room) {
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
         RoomResponseDto dto = RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
-        enrichAttributes(List.of(room), Map.of(room.getId(), dto));
+        enrichAttributesAndPhotos(List.of(room), Map.of(room.getId(), dto));
         return dto;
     }
 
@@ -479,9 +489,11 @@ public class RoomController {
             .collect(Collectors.toSet());
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
         Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms.getContent());
+        Map<Long, List<RoomPhotoDto>> photosByRoom = loadPhotosByRoom(rooms.getContent());
         return rooms.map(room -> {
             RoomResponseDto dto = RoomResponseDto.fromPublic(room, properties.get(room.getPropertyId()));
             dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+            dto.setPhotos(photosByRoom.getOrDefault(room.getId(), List.of()));
             return dto;
         });
     }
@@ -490,7 +502,7 @@ public class RoomController {
         Role callerRole = extractCallerRole(authentication, principal);
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(Set.of(room.getPropertyId()));
         RoomResponseDto dto = RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
-        enrichAttributes(List.of(room), Map.of(room.getId(), dto));
+        enrichAttributesAndPhotos(List.of(room), Map.of(room.getId(), dto));
         return dto;
     }
 
@@ -501,9 +513,11 @@ public class RoomController {
             .collect(Collectors.toSet());
         Map<Long, Property> properties = roomService.resolvePropertiesByIds(propertyIds);
         Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms.getContent());
+        Map<Long, List<RoomPhotoDto>> photosByRoom = loadPhotosByRoom(rooms.getContent());
         return rooms.map(room -> {
             RoomResponseDto dto = RoomResponseDto.fromOperational(room, properties.get(room.getPropertyId()), callerRole);
             dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+            dto.setPhotos(photosByRoom.getOrDefault(room.getId(), List.of()));
             return dto;
         });
     }
@@ -516,12 +530,23 @@ public class RoomController {
         return roomMerchandisingService.getAttributeSummariesByRoomIds(roomIds);
     }
 
-    private void enrichAttributes(List<Room> rooms, Map<Long, RoomResponseDto> dtoByRoomId) {
+    private Map<Long, List<RoomPhotoDto>> loadPhotosByRoom(List<Room> rooms) {
+        if (roomPhotoService == null || rooms == null || rooms.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, UUID> roomPublicIdsByRoomId = rooms.stream()
+            .collect(Collectors.toMap(Room::getId, Room::getPublicId, (a, b) -> a));
+        return roomPhotoService.getActivePhotosByRoomIds(roomPublicIdsByRoomId);
+    }
+
+    private void enrichAttributesAndPhotos(List<Room> rooms, Map<Long, RoomResponseDto> dtoByRoomId) {
         Map<Long, List<RoomAttributeSummaryDto>> attrsByRoom = loadAttributesByRoom(rooms);
+        Map<Long, List<RoomPhotoDto>> photosByRoom = loadPhotosByRoom(rooms);
         for (Room room : rooms) {
             RoomResponseDto dto = dtoByRoomId.get(room.getId());
             if (dto != null) {
                 dto.setAttributes(attrsByRoom.getOrDefault(room.getId(), List.of()));
+                dto.setPhotos(photosByRoom.getOrDefault(room.getId(), List.of()));
             }
         }
     }

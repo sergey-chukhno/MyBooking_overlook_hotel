@@ -59,7 +59,33 @@ describe("proxy-allowlist (anti-SSRF & 24-prefix contract)", () => {
     expect(isMutatingHttpMethod("GET")).toBe(false);
     expect(isMutatingHttpMethod("POST")).toBe(true);
     expect(isMutatingHttpMethod("PUT")).toBe(true);
+    expect(isMutatingHttpMethod("PATCH")).toBe(true);
     expect(isMutatingHttpMethod("DELETE")).toBe(true);
+  });
+
+  it("allows P4-W4-T04 PATCH /api/rooms/{id}/photos/reorder under /api/rooms prefix", () => {
+    const reorderPatch = resolveAllowedUpstreamUrl({
+      rawUrl: `${APP_ORIGIN}/api/bff/rooms/01950000-0000-7000-8000-000000000042/photos/reorder`,
+      method: "PATCH",
+      backendInternalBaseUrl: BACKEND_ORIGIN,
+    });
+    expect(reorderPatch.ok).toBe(true);
+    if (reorderPatch.ok) {
+      expect(reorderPatch.matchedPrefix).toBe("/api/rooms");
+      expect(reorderPatch.upstreamUrl.pathname).toBe(
+        "/api/rooms/01950000-0000-7000-8000-000000000042/photos/reorder",
+      );
+    }
+
+    const photosGet = resolveAllowedUpstreamUrl({
+      rawUrl: `${APP_ORIGIN}/api/bff/rooms/01950000-0000-7000-8000-000000000042/photos?includeInactive=true`,
+      method: "GET",
+      backendInternalBaseUrl: BACKEND_ORIGIN,
+    });
+    expect(photosGet.ok).toBe(true);
+    if (photosGet.ok) {
+      expect(photosGet.matchedPrefix).toBe("/api/rooms");
+    }
   });
 
   it("allows valid allowlisted paths and preserves query parameters against fixed backend origin", () => {

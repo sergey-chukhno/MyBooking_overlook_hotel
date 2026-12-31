@@ -22,7 +22,11 @@ import com.MyBooking.loyalty.controller.LoyaltyController;
 import com.MyBooking.reservation.controller.AdminReservationController;
 import com.MyBooking.reservation.controller.ClientReservationController;
 import com.MyBooking.reservation.controller.EmployeeReservationController;
+import com.MyBooking.room.controller.PropertyController;
+import com.MyBooking.room.controller.RoomAttributeController;
 import com.MyBooking.room.controller.RoomController;
+import com.MyBooking.room.controller.RoomPhotoController;
+import com.MyBooking.room.controller.VirtualSuiteController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.persistence.Entity;
@@ -56,8 +60,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * IDP-T08 / IDP-T09 (Gate 2 — Backend Cutover Gate):
- * Architectural fitness test verifying across ALL 18 backend REST controllers:
+ * IDP-T08 / IDP-T09 / P4-W4-T04 (Gate 2 — Backend Cutover Gate):
+ * Architectural fitness test verifying across ALL 22 backend REST controllers:
  * <ol>
  *   <li>Zero {@code @PathVariable} or {@code @RequestParam} parameters accept {@code Long}/{@code long} entity IDs.</li>
  *   <li>Zero controller {@code @RequestBody} parameters or return types serialize/deserialize raw JPA {@code @Entity} classes.</li>
@@ -69,7 +73,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class AllControllersUuidV7ContractAuditTest {
 
-    private static final List<Class<?>> ALL_18_CONTROLLERS = List.of(
+    private static final List<Class<?>> ALL_22_CONTROLLERS = List.of(
         // Part 1 (IDP-T08) — 9 controllers
         AuthController.class,
         RoomController.class,
@@ -89,7 +93,12 @@ class AllControllersUuidV7ContractAuditTest {
         AnnouncementController.class,
         EmployeeController.class,
         AdminEmployeeController.class,
-        AnalyticsController.class
+        AnalyticsController.class,
+        // Wave 4 Track 4A (P4-W4-T01..T04) — 4 controllers
+        PropertyController.class,
+        RoomAttributeController.class,
+        VirtualSuiteController.class,
+        RoomPhotoController.class
     );
 
     @Autowired private MockMvc mockMvc;
@@ -97,12 +106,12 @@ class AllControllersUuidV7ContractAuditTest {
     @Autowired private UserRepository userRepository;
 
     @Test
-    @DisplayName("Gate 2 Audit: All 18 REST controllers expose zero Long/long path/query IDs and zero raw JPA @Entity payloads")
-    void all18Controllers_ShouldHaveZeroLongPathOrQueryParamsAndZeroRawJpaEntities() {
-        assertThat(ALL_18_CONTROLLERS).hasSize(18);
+    @DisplayName("Gate 2 Audit: All 22 REST controllers expose zero Long/long path/query IDs and zero raw JPA @Entity payloads")
+    void all22Controllers_ShouldHaveZeroLongPathOrQueryParamsAndZeroRawJpaEntities() {
+        assertThat(ALL_22_CONTROLLERS).hasSize(22);
         List<String> violations = new ArrayList<>();
 
-        for (Class<?> controller : ALL_18_CONTROLLERS) {
+        for (Class<?> controller : ALL_22_CONTROLLERS) {
             for (Method method : controller.getDeclaredMethods()) {
                 for (Parameter param : method.getParameters()) {
                     boolean isExternalParam = param.isAnnotationPresent(PathVariable.class)

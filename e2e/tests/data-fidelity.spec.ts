@@ -248,6 +248,91 @@ JOIN room.room r ON r.property_id = p.id AND r.number IN ('101', '204')
 WHERE vs.code = 'GRAND_ALPINE_CONN'
 ON CONFLICT DO NOTHING;
 
+-- P4-W4-T04 (V20): Idempotent 3-photo alpine galleries for OVLK-01 suites 101, 204, 301, 402
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000001'::uuid, r.id,
+       '/images/hotel/suite-deluxe.jpg', 'Alpine Deluxe Suite king bedroom with panoramic mountain views', 1, TRUE, TRUE, 'STANDARD', 'suite-deluxe.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000002'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'Overlook alpine lodge vista seen from the west terrace', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000001'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000003'::uuid, r.id,
+       '/images/hotel/event-spa.jpg', 'Private thermal spa access included with Deluxe stays', 3, FALSE, TRUE, 'AMENITY', 'event-spa.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '101' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000001'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000004'::uuid, r.id,
+       '/images/hotel/suite-family.jpg', 'Grand Family Suite living quarters with warm timber finishes', 1, TRUE, TRUE, 'STANDARD', 'suite-family.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000005'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'South-facing alpine ridge panorama at dusk', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000004'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000006'::uuid, r.id,
+       '/images/hotel/event-experiences.jpg', 'Evening lounge terrace overlooking the valley', 3, FALSE, TRUE, 'AMENITY', 'event-experiences.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '204' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000004'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000007'::uuid, r.id,
+       '/images/hotel/suite-double.jpg', 'Summit View Double room featuring natural stone accents', 1, TRUE, TRUE, 'STANDARD', 'suite-double.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000008'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'East wing summit view at golden hour', 2, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000007'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-000000000009'::uuid, r.id,
+       '/images/hotel/event-spa.jpg', 'Mineral pool and thermal wellness lounge', 3, FALSE, TRUE, 'AMENITY', 'event-spa.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '301' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-000000000007'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000a'::uuid, r.id,
+       '/images/hotel/suite-family.jpg', 'Penthouse Family Suite master wing with dual king layout', 1, TRUE, TRUE, 'STANDARD', 'suite-family.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND NOT EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.room_id = r.id)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000b'::uuid, r.id,
+       '/images/hotel/event-experiences.jpg', 'Private penthouse terrace for alpine evenings', 2, FALSE, TRUE, 'EXTERIOR', 'event-experiences.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-00000000000a'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
+INSERT INTO room.room_photo (public_id, room_id, photo_url, caption, display_order, is_primary, is_active, photo_type, file_name)
+SELECT '01900000-0020-7000-8000-00000000000c'::uuid, r.id,
+       '/images/hotel/hero-overlook.jpg', 'Panoramic penthouse summit outlook', 3, FALSE, TRUE, 'VIEW', 'hero-overlook.jpg'
+FROM room.room r JOIN room.property p ON p.id = r.property_id AND p.code = 'OVLK-01'
+WHERE r.number = '402' AND EXISTS (SELECT 1 FROM room.room_photo rp WHERE rp.public_id = '01900000-0020-7000-8000-00000000000a'::uuid)
+ON CONFLICT (public_id) DO NOTHING;
+
 COMMIT;
 `;
     runPsql(seedSql);
@@ -486,5 +571,38 @@ COMMIT;
     expect(localBench.serverTiming).toContain("fanout;dur=");
     expect(localBench.serverTiming).toContain("total;dur=");
     expect(wanBench.serverTiming).toContain("total;dur=");
+  });
+
+  test("P4-W4-T04: SUPER_ADMIN opens Room 101 Gallery Manager and atomically reorders via BFF PATCH", async ({ page }) => {
+    const monitors = attachZeroErrorMonitors(page);
+    await signInViaKeycloak(page, "admin@example.com", DEV_PASSWORD);
+    await page.waitForURL((url) => url.pathname === "/admin", { timeout: 25_000 });
+
+    await page.goto("/admin/rooms", { waitUntil: "networkidle" });
+    const room101Card = page.locator("article").filter({ hasText: /Room 101/i }).first();
+    await expect(room101Card).toBeVisible({ timeout: 20_000 });
+    await room101Card.getByRole("button", { name: /^Gallery$/i }).click();
+
+    const dialog = page.getByRole("dialog", { name: /Gallery manager for Room 101/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("3 / 30 photos")).toBeVisible({ timeout: 15_000 });
+
+    const moveUpResPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/bff/rooms/") && res.url().endsWith("/photos/reorder") && res.request().method() === "PATCH",
+    );
+    await dialog.getByRole("button", { name: "Move photo 2 up" }).click();
+    const moveUpRes = await moveUpResPromise;
+    expect(moveUpRes.status()).toBe(200);
+
+    const moveDownResPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/bff/rooms/") && res.url().endsWith("/photos/reorder") && res.request().method() === "PATCH",
+    );
+    await dialog.getByRole("button", { name: "Move photo 1 down" }).click();
+    const moveDownRes = await moveDownResPromise;
+    expect(moveDownRes.status()).toBe(200);
+
+    await dialog.getByRole("button", { name: "Close gallery manager" }).click();
+    await expect(dialog).toBeHidden();
+    monitors.assertClean();
   });
 });

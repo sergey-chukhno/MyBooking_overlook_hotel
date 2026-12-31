@@ -31,6 +31,9 @@ app:
       expected-azp: ${APP_SECURITY_EXPECTED_AZP:mybooking-bff}
   tenancy:
     default-property-id: ${APP_DEFAULT_PROPERTY_ID:1}
+  media:
+    # Comma-separated trusted HTTPS CDN hostnames; empty by default (local /images/hotel/** only)
+    allowed-hosts: ${APP_MEDIA_ALLOWED_HOSTS:}
 
 server:
   port: 8080
