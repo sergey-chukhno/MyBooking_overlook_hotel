@@ -400,14 +400,10 @@ function RoomGalleryManagerContent({
                 Room {room.number} · {room.roomType}
               </h2>
               <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground">
-                {photos.length} / {MAX_PHOTOS_PER_ROOM} photos
+                {canEdit
+                  ? `${photos.length} / ${MAX_PHOTOS_PER_ROOM} photos`
+                  : `${photos.length} ${photos.length === 1 ? "photo" : "photos"}`}
               </span>
-              {!canEdit && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                  <Lock className="h-3 w-3" />
-                  Read-Only
-                </span>
-              )}
             </div>
           </div>
           <Button
@@ -428,7 +424,7 @@ function RoomGalleryManagerContent({
             <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-foreground">
               <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                Read-only inspection mode. Only Super Admins and Property Managers assigned to this property can modify room media.
+                Read-Only inspection mode. Only Super Admins and Property Managers assigned to this property can modify room media.
               </span>
             </div>
           )}

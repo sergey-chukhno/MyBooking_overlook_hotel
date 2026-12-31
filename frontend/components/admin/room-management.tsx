@@ -13,8 +13,8 @@ import {
   Image as ImageIcon,
   Layers,
   Maximize2,
-  Moon,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -685,19 +685,20 @@ export function RoomManagement() {
                 variant="outline"
                 disabled={runningRollover || !canRunRolloverNow}
                 onClick={() => void handleRunNightAuditRollover()}
-                className="rounded-xl"
+                className="rounded-xl whitespace-nowrap hover:bg-muted hover:text-foreground"
                 title={
                   !canRunRolloverNow
                     ? "Select a specific property to run OC→OD rollover"
                     : `Roll all in-house OC suites in ${rolloverProperty?.code ?? "your property"} to OD for stayover housekeeping`
                 }
               >
-                <Moon className="h-4 w-4 mr-2 text-[#E08E45]" />
-                {runningRollover
-                  ? "Rolling over..."
-                  : rolloverProperty?.code
-                    ? `Run OC→OD (${rolloverProperty.code})`
-                    : "Run OC→OD Rollover"}
+                <RefreshCw
+                  className={cn(
+                    "h-4 w-4 mr-2 text-[var(--accent-copper)]",
+                    runningRollover && "animate-spin",
+                  )}
+                />
+                {runningRollover ? "Rolling over..." : "Stayover Rollover"}
               </Button>
             )}
             {canMutateRooms && (
