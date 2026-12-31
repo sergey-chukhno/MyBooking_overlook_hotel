@@ -164,6 +164,18 @@ export function isLocalHotelMediaPath(
   return trimmed.startsWith(LOCAL_PREFIX) && isSafeRoomMediaUrl(trimmed, photoType)
 }
 
+/**
+ * Resolves a user-entered URL strictly against the frozen static curated local
+ * hotel asset catalog so live `<img>` previews never pass tainted DOM text into `src`.
+ */
+export function resolveCuratedHotelPreviewAsset(
+  rawUrl?: string | null,
+): CuratedHotelAsset | null {
+  if (!rawUrl) return null
+  const trimmed = rawUrl.trim()
+  return CURATED_HOTEL_GALLERY_ASSETS.find((asset) => asset.url === trimmed) ?? null
+}
+
 export interface GalleryPhotoLike {
   photoUrl: string
   photoType?: string | null

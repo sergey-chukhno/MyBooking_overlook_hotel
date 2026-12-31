@@ -31,6 +31,7 @@ import {
   getSuiteImage,
   isLocalHotelMediaPath,
   isSafeRoomMediaUrl,
+  resolveCuratedHotelPreviewAsset,
 } from "@/lib/hotel-media"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -198,8 +199,15 @@ function RoomGalleryManagerContent({
     () => Boolean(trimmedNewUrl) && isSafeRoomMediaUrl(trimmedNewUrl, newType),
     [trimmedNewUrl, newType],
   )
-  const canRenderLivePreview = useMemo(
-    () => newUrlValid && newType !== "MODEL_3D_GLB" && isLocalHotelMediaPath(trimmedNewUrl, newType),
+  const previewAsset = useMemo(
+    () =>
+      newUrlValid && newType !== "MODEL_3D_GLB"
+        ? resolveCuratedHotelPreviewAsset(trimmedNewUrl)
+        : null,
+    [newUrlValid, newType, trimmedNewUrl],
+  )
+  const isLocalNewPath = useMemo(
+    () => newUrlValid && isLocalHotelMediaPath(trimmedNewUrl, newType),
     [newUrlValid, newType, trimmedNewUrl],
   )
   const trimmedEditUrl = editUrl.trim()
@@ -859,11 +867,11 @@ function RoomGalleryManagerContent({
                         <Box className="h-5 w-5 text-[var(--accent-copper)]" />
                         <span className="font-mono text-[9px] uppercase">Valid 3D</span>
                       </div>
-                    ) : canRenderLivePreview ? (
+                    ) : previewAsset ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={trimmedNewUrl}
-                        alt="New photo preview"
+                        src={previewAsset.url}
+                        alt={previewAsset.label}
                         referrerPolicy="no-referrer"
                         className="h-full w-full rounded-lg object-cover"
                       />
@@ -871,7 +879,7 @@ function RoomGalleryManagerContent({
                       <div className="flex flex-col items-center gap-1 text-muted-foreground">
                         <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                         <span className="font-mono text-[9px] uppercase leading-tight">
-                          HTTPS · Verified on save
+                          {isLocalNewPath ? "Local · Verified on save" : "HTTPS · Verified on save"}
                         </span>
                       </div>
                     )

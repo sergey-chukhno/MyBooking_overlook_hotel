@@ -5,6 +5,7 @@ import {
   getSuiteImage,
   isLocalHotelMediaPath,
   isSafeRoomMediaUrl,
+  resolveCuratedHotelPreviewAsset,
   resolvePrimaryRoomImage,
 } from "@/lib/hotel-media"
 
@@ -118,5 +119,19 @@ describe("hotel-media Safe-URL & gallery resolution (P4-W4-T04)", () => {
     expect(isLocalHotelMediaPath("https://cdn.overlook.test/suites/101/hero.webp", "STANDARD")).toBe(false)
     expect(isLocalHotelMediaPath("/images/hotel/../secret.jpg", "STANDARD")).toBe(false)
     expect(isLocalHotelMediaPath("javascript:alert(1)", "STANDARD")).toBe(false)
+  })
+
+  it("resolves live preview assets strictly from the frozen curated local catalog", () => {
+    for (const asset of CURATED_HOTEL_GALLERY_ASSETS) {
+      expect(resolveCuratedHotelPreviewAsset(asset.url)).toBe(asset)
+      expect(resolveCuratedHotelPreviewAsset(`  ${asset.url}  `)).toBe(asset)
+    }
+
+    expect(resolveCuratedHotelPreviewAsset("/images/hotel/custom-suite.jpg")).toBeNull()
+    expect(resolveCuratedHotelPreviewAsset("https://cdn.overlook.test/a.jpg")).toBeNull()
+    expect(resolveCuratedHotelPreviewAsset("javascript:alert(1)")).toBeNull()
+    expect(resolveCuratedHotelPreviewAsset("")).toBeNull()
+    expect(resolveCuratedHotelPreviewAsset("   ")).toBeNull()
+    expect(resolveCuratedHotelPreviewAsset(null)).toBeNull()
   })
 })
